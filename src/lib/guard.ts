@@ -4,6 +4,17 @@ export const BROKER_MIN_NOTIONAL = 10; // Alpaca rejects crypto orders under $10
 export const DEFAULT_MAX_NOTIONAL = 1000; // automatic up to this (the trust score will set it per tier)
 export const APPROVAL_CAP = 5000; // over the automatic limit needs a Face ID approval, up to this hard cap
 
+/** The guard's rules in the order checkOrder() runs them; it stops at the first one that fails. The Transactions modal reads this. */
+export const GUARD_RULES = [
+  { id: "symbol-allowlist", title: "Asset is allowed" },
+  { id: "side", title: "Side is buy or sell" },
+  { id: "amount", title: "Amount is a valid number" },
+  { id: "broker-minimum", title: "At least the broker minimum" },
+  { id: "hard-cap", title: "Within the hard cap" },
+  { id: "no-short", title: "Not a short sale" },
+  { id: "needs-approval", title: "Within the automatic limit" },
+] as const;
+
 export type OrderRequest = { symbol: unknown; side: unknown; notional: unknown };
 export type GuardInput = OrderRequest & { maxNotional?: number; heldValue?: number; approved?: boolean };
 export type CleanOrder = { symbol: string; side: "buy" | "sell"; notional: number };
