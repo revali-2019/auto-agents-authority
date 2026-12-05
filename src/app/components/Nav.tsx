@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PhoneQR } from "./QR";
 
 const TABS = [
   { href: "/", label: "Trading" },
@@ -22,6 +23,7 @@ export default function Nav() {
           </Link>
         );
       })}
+      <PhoneQR />
     </nav>
   );
 }

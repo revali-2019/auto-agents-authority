@@ -68,13 +68,13 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 ## Face ID approvals
 
 - Over $1,000 (up to $5,000): `executeOrder` queues it in MongoDB `approvals` (expires in 15 min) and returns 202 `needs-approval`.
-- Approvers: max 4, stored in MongoDB `approvers` (credential id, public key, counter). They join with a one-time invite link (`/approve?invite=...`, made with the PIN on the Approvals tab, valid 24 h) and register Face ID on their own phone. RP ID `ea-auto-agents.vercel.app` (env `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` for local dev).
+- Approvers: max 4, stored in MongoDB `approvers` (credential id, public key, counter). They join with a one-time invite link (`/approve?invite=...`, made with the PIN on the Approvals tab, valid 24 h) and register Face ID on their own phone; the invite also shows as a QR to scan. RP ID `ea-auto-agents.vercel.app` (env `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` for local dev).
 - Approve: `/api/approvals/:id/options` gives a challenge stored one-shot in `webauthn_flows` (5 min); Face ID; `/verify` checks signature + counter; atomic `pending -> approving` (no double execution); the order runs through the **guard again** with `approved: true` (holdings, cap, symbol still checked); Alpaca; ledger with `approvedBy`.
 - Deny needs no Face ID (it only adds caution). Atlas can propose a big order but can never approve one.
 
 ## Screen
 
-Three tabs in the navy band: **Trading** (`/`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts).
+Three tabs in the navy band, plus **Open on phone** (a QR of the current page, `src/app/components/QR.tsx`): **Trading** (`/`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts).
 
 Trading tab. **Desktop (≥1024 px):** navy band across the top; below it two columns: left (400 px, sticky) = order form + Atlas card; right = order path, positions, order log. **Phone:** one column in the same order. Installable as a desktop app (Chrome/Edge "Install app"; `src/app/manifest.ts`).
 

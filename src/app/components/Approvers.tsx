@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { startRegistration } from "@simplewebauthn/browser";
+import QR from "./QR";
 
 // The 4 approvers: who is registered, invite links, and (when opened from an invite link) registering this device.
 type Row = { id: string; name: string; createdAt: string };
@@ -103,6 +104,11 @@ export default function Approvers() {
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-page p-3">
             <code className="min-w-0 flex-1 text-sm">{link}</code>
             <button onClick={copy} className="min-h-11 rounded-lg border border-rule px-3 text-sm font-bold">Copy</button>
+          </div>
+        )}
+        {link && (
+          <div className="mt-3 flex justify-center">
+            <QR value={link} size={220} label="Approver: scan this with your phone camera, then tap Register Face ID." />
           </div>
         )}
       </div>
