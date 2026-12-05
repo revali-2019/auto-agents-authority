@@ -10,7 +10,7 @@ export async function attachRun(r: ExecResult): Promise<ExecResult> {
   const id = r.body.approvalId;
   if (r.body.decision !== "needs-approval" || typeof id !== "string") return r;
   try {
-    const run = await start(approvalWorkflow, [id]);
+    const run = await start(approvalWorkflow, [id], { hook: { token: approvalToken(id) } });
     await (await col<Approval>("approvals")).updateOne({ _id: id }, { $set: { runId: run.runId } });
     return { ...r, body: { ...r.body, runId: run.runId } };
   } catch (e) {

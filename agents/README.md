@@ -39,6 +39,8 @@ sequenceDiagram
 
 ## Run Atlas in a Coder workspace
 
+Easiest: `./agents/atlas/atlas.sh setup`, then `start`, `logs`, `status`, `stop`, `update`. By hand:
+
 In the workspace terminal (Node 18+; no packages needed):
 
 ```bash

@@ -23,20 +23,35 @@ async function api(path, opts = {}) {
   return { status: res.status, ...(await res.json().catch(() => ({}))) };
 }
 
-/** Atlas's rule: do what the task asks if it is specific; otherwise keep BTC and ETH balanced. */
+// Atlas's business logic (same rules as the in-app Atlas, src/lib/rules.ts; spec in AGENTS.md):
+// 1. A specific task (symbol + side + amount) is done as asked; the guard still decides.
+// 2. Otherwise keep about $TARGET in each of BTC and ETH: top up the coin furthest below target by up to $STEP.
+// 3. Otherwise take up to $STEP/2 of profit on a coin that is up more than $TAKE_PROFIT.
+// 4. Otherwise hold.
+const TARGET = 300, TAKE_PROFIT = 5;
+const round = (n) => Math.round(n * 100) / 100;
 function decide(task, account) {
   const a = task.ask || {};
   if (a.symbol && a.side && a.notional) {
     return { action: a.side, symbol: a.symbol, notional: a.notional, reason: `Asked to ${a.side} $${a.notional} of ${a.symbol}${a.note ? ` (${a.note})` : ""}.` };
   }
-  const val = (s) => account.positions?.find((p) => p.symbol === s.replace("/", ""))?.value ?? 0;
-  const btc = val("BTC/USD"), eth = val("ETH/USD");
-  if ((account.cash ?? 0) < STEP + 10) return { action: "hold", symbol: "BTC/USD", notional: 0, reason: "Not enough cash for a trade." };
-  const low = btc <= eth ? "BTC/USD" : "ETH/USD";
-  return {
-    action: "buy", symbol: low, notional: STEP,
-    reason: `BTC is $${btc.toFixed(0)} and ETH is $${eth.toFixed(0)}; buying $${STEP} of ${low} to move toward balance.`,
-  };
+  const coins = ["BTC/USD", "ETH/USD"].map((symbol) => {
+    const p = account.positions?.find((x) => x.symbol === symbol.replace("/", ""));
+    return { symbol, value: p?.value ?? 0, pl: p?.unrealizedPL ?? 0 };
+  });
+  const cash = account.cash ?? 0;
+  const low = [...coins].sort((x, y) => x.value - y.value)[0];
+  const gap = TARGET - low.value;
+  if (gap >= 10 && cash >= 10) {
+    const amt = round(Math.min(gap, STEP, cash));
+    if (amt >= 10) return { action: "buy", symbol: low.symbol, notional: amt, reason: `${low.symbol.slice(0, 3)} is $${gap.toFixed(0)} below its $${TARGET} target, so I'm topping it up by $${amt}.` };
+  }
+  const up = [...coins].sort((x, y) => y.pl - x.pl)[0];
+  if (up.pl > TAKE_PROFIT && up.value >= 30) {
+    const amt = round(Math.min(STEP / 2, up.value - 10));
+    return { action: "sell", symbol: up.symbol, notional: amt, reason: `${up.symbol.slice(0, 3)} is up $${up.pl.toFixed(2)}, so I'm taking $${amt} of profit.` };
+  }
+  return { action: "hold", symbol: "BTC/USD", notional: 0, reason: `Both coins are near the $${TARGET} target and nothing is up enough to sell, so I'm holding.` };
 }
 
 async function tick() {
