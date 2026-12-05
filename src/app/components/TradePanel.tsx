@@ -200,7 +200,7 @@ export default function TradePanel() {
               {log.map((e, i) => (
                 <li key={`${e.at}-${i}`} className="border-t border-rule">
                   <button onClick={() => setOpen(open === i ? null : i)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 py-2 text-left text-sm">
-                    <span className="tnum w-20 text-mute">{time(e.at)}</span>
+                    <span className="tnum whitespace-nowrap text-mute">{time(e.at)}</span>
                     <Chip decision={e.decision} />
                     <span className="font-semibold">{String(e.side)} ${String(e.notional)} {String(e.symbol)}</span>
                     <span className="text-mute">{e.rule ? `rule ${e.rule}` : e.avgPrice ? `at ${usd(e.avgPrice)}` : e.status ?? ""}</span>
@@ -250,6 +250,12 @@ function Dots({ steps }: { steps?: Step[] }) {
   );
 }
 
+/** The line into a station: green only when both ends passed, magenta into a stop, grey otherwise. */
+function lineColour(s?: Step, prev?: Step) {
+  if (s && !s.ok) return "bg-magenta";
+  return s?.ok && prev?.ok ? "bg-green" : "bg-rule";
+}
+
 /** The order's route as five stations joined by a line; a station lights green (passed) or magenta (stopped). */
 function PathView({ steps, pending }: { steps: Step[]; pending: boolean }) {
   const stoppedAt = steps.findIndex((s) => !s.ok && s.step !== "logged");
@@ -262,7 +268,7 @@ function PathView({ steps, pending }: { steps: Step[]; pending: boolean }) {
         const ring = { ok: "border-green bg-green text-white", stop: "border-magenta bg-magenta text-white", skip: "border-rule bg-page text-mute line-through", wait: "border-navy bg-page text-navy animate-pulse", idle: "border-rule bg-page text-mute" }[state];
         return (
           <li key={st.key} className="relative min-w-0">
-            {i > 0 && <span className={`absolute right-1/2 top-5 h-1 w-full ${s?.ok ? "bg-green" : s ? "bg-magenta" : "bg-rule"}`} aria-hidden />}
+            {i > 0 && <span className={`absolute right-1/2 top-5 h-1 w-full ${lineColour(s, steps.find((x) => x.step === STATIONS[i - 1].key))}`} aria-hidden />}
             <div className={`relative z-10 mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 font-bold ${ring} ${s ? "pop" : ""}`}>{state === "ok" ? "✓" : state === "stop" ? "✕" : i + 1}</div>
             <div className="mt-2 text-center font-display text-sm font-bold sm:text-base">{st.label}</div>
             <div className="mt-1 hidden text-center text-xs text-mute sm:block">{s ? s.note : state === "skip" ? "not reached" : ""}</div>
