@@ -235,10 +235,14 @@ describe("when the route says no", () => {
     gemini.fail = "Gemini HTTP 429";
     const events = await runOn(ARCHIL_TX_ID);
     const v = of(events, "verdict")[0].verdict;
-    expect(v).toMatchObject({ verdict: "inconclusive", friction: "hold", summary: "Gemini HTTP 429" });
+    expect(v).toMatchObject({ verdict: "inconclusive", friction: "hold" });
+    expect(v.summary).toBe("The investigator on Archil couldn't finish (Gemini HTTP 429), so it answered with its fallback: inconclusive and hold, for a person to decide. This says nothing about the order itself; Run again to retry.");
     expect(v.gate).toBeUndefined();
-    expect(of(events, "notice").map((e) => e.text)).toContain("No proposal reached the policy gate (Gemini HTTP 429). Final: inconclusive, hold.");
+    expect(v.evidence.some((e) => e.finding.startsWith("Pattern"))).toBe(false); // the fallback's placeholder, not a finding
+    expect(of(events, "tool_result")[0]).toMatchObject({ ok: false, summary: "HTTP 200, but the investigator stopped early in the microVM: Gemini HTTP 429" });
+    expect(of(events, "notice").map((e) => e.text)).toContain("No proposal reached the policy gate: the investigator stopped early. Its fallback: inconclusive, hold.");
     expect(stepStates(fold(events), ARCHIL_REVIEW.steps)).toEqual(["done", "skipped", "skipped", "skipped", "done"]);
+    expect(disk.has("fraud-agent/outbox/sample-20.json")).toBe(false); // a failure isn't cached: Run again really runs
   });
 
   it("an answer this view can't read is an error, with the raw answer kept", async () => {

@@ -145,6 +145,11 @@ const PATTERN: Record<string, { text: string; to: Evidence["points_to"] }> = {
 
 type Facts = FraudInvestigation["factSheet"];
 
+/** inconclusiveResult(): the investigator stopped before it had a proposal (Gemini failed or timed out, no key). By design it then
+ *  answers inconclusive + hold, so a person decides. Not a judgement on the order, so the view says what happened instead. */
+export const stoppedEarly = (inv: FraudInvestigation) => !inv.proposal && !inv.model && inv.toolCalls.length === 0;
+const earlyReason = (inv: FraudInvestigation) => inv.policyNotes.join(" ").trim() || inv.reasoning.trim() || "no reason given";
+
 /** The fact sheet in one line, for its tool row. */
 function factLine(f: Facts): string {
   const size = f.size === undefined ? "" : `size ${f.size}${f.thisNotionalOverMedian != null ? ` (${f.thisNotionalOverMedian}× the median)` : ""}`;
@@ -171,7 +176,8 @@ function toolSummary(name: string, result: unknown): { ok: boolean; summary: str
 function evidenceOf(inv: FraudInvestigation): Evidence[] {
   const f = inv.factSheet, out: Evidence[] = [];
   const p = PATTERN[inv.pattern];
-  out.push({ finding: `Pattern ${inv.pattern}: ${p?.text ?? "named by the event investigator"}.`, points_to: p?.to ?? "neutral" });
+  // The pattern is the event investigator's pick; when it never ran, the field is only the fallback's placeholder.
+  if (!stoppedEarly(inv)) out.push({ finding: `Pattern ${inv.pattern}: ${p?.text ?? "named by the event investigator"}.`, points_to: p?.to ?? "neutral" });
   if (f.size && f.size !== "unknown") {
     const ratio = f.thisNotionalOverMedian != null ? `, ${f.thisNotionalOverMedian}× the median of the last 20 orders${f.medianNotionalLast20 != null ? ` (${usd(f.medianNotionalLast20)})` : ""}` : "";
     out.push({ finding: `Size: ${f.size}${ratio}.`, points_to: f.size === "typical" ? "legitimate" : "fraud" });
@@ -195,7 +201,9 @@ function evidenceOf(inv: FraudInvestigation): Evidence[] {
 export function toVerdict(inv: FraudInvestigation): Verdict {
   return {
     verdict: KIND[inv.decision],
-    summary: inv.narrative.trim() || inv.reasoning.trim() || "The investigator wrote no case note.",
+    summary: stoppedEarly(inv)
+      ? `The investigator on Archil couldn't finish (${earlyReason(inv).replace(/\.$/, "")}), so it answered with its fallback: inconclusive and hold, for a person to decide. This says nothing about the order itself; Run again to retry.`
+      : inv.narrative.trim() || inv.reasoning.trim() || "The investigator wrote no case note.",
     evidence: evidenceOf(inv),
     recommended_action: inv.friction === "ask_customer"
       ? "Ask the customer to confirm the order: the investigator suggests a confirmation, not a block."
@@ -209,8 +217,7 @@ export function toVerdict(inv: FraudInvestigation): Verdict {
 function gateText(inv: FraudInvestigation): string {
   const final = `${DECISION_WORD[inv.decision]}, ${FRICTION_WORD[inv.friction]}`;
   const p = inv.proposal;
-  const why = inv.policyNotes.join(" ").trim().replace(/\.$/, "");
-  if (!p) return `No proposal reached the policy gate${why ? ` (${why})` : ""}. Final: ${final}.`;
+  if (!p) return `No proposal reached the policy gate: the investigator stopped early. Its fallback: ${final}.`;
   const was = `${DECISION_WORD[p.decision]}, ${FRICTION_WORD[p.friction]}`;
   return was === final
     ? `Policy gate (code): nothing to tighten. The proposal stands: ${final}.`
@@ -256,11 +263,14 @@ export async function runArchil(c: CaseFile, emit: Emit, opts: ArchilOptions & {
   }
 
   const inv = a.investigation, model = modelName(inv.model ?? undefined);
+  const early = stoppedEarly(inv);
   emit({
-    type: "tool_result", id, name: "archil_investigate", ok: true, data, ms: took,
-    summary: a.cached
-      ? `Answered from the Archil disk: case ${caseId} was investigated before (Run again starts a fresh run)`
-      : `Ran in a microVM on Archil (exit ${a.exitCode ?? "?"}): ${inv.model ? model : "no model"}, ${secs(inv.durationMs)} inside`,
+    type: "tool_result", id, name: "archil_investigate", ok: !early, data, ms: took,
+    summary: early
+      ? `HTTP ${res.status}, but the investigator stopped early in the microVM: ${earlyReason(inv)}`
+      : a.cached
+        ? `Answered from the Archil disk: case ${caseId} was investigated before (Run again starts a fresh run)`
+        : `Ran in a microVM on Archil (exit ${a.exitCode ?? "?"}): ${model}, ${secs(inv.durationMs)} inside`,
   });
 
   // The rest already happened inside the microVM. Lay it out a beat apart so it reads as the sequence it was.
