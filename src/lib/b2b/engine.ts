@@ -4,6 +4,7 @@
 //   Collector (accounts receivable) decides how to RECEIVE: apply cash, short pays, reminders, contract checks.
 //   Guard     (plain code)         has the final word on every payment out.
 import type { AgentName, B2BState, Doc, Event, Party } from "./types";
+import { buildTreasuryPlan, decisionPassport, inspectInvoice, protectedCash } from "./treasury";
 
 export const APPROVAL_OVER = 10_000; // payments over this need a human
 export const HARD_CAP = 50_000;      // no single payment over this, ever
@@ -33,21 +34,26 @@ export function checkPayment(s: B2BState, inv: Doc, amount: number, approved = f
   if (!Number.isFinite(amount) || amount <= 0) return { ok: false, rule: "amount", reason: "amount must be positive" };
   if (amount > HARD_CAP) return { ok: false, rule: "hard-cap", reason: `over the ${usd(HARD_CAP)} hard cap` };
   if (amount > s.cash) return { ok: false, rule: "insufficient-cash", reason: `only ${usd(s.cash)} in the bank` };
+  if (!Number.isFinite(protectedCash(s)) || Math.round(amount * 100) > Math.round(s.cash * 100) - Math.round(protectedCash(s) * 100)) return { ok: false, rule: "protected-cash", reason: "Payment would breach reserve or upcoming obligations" };
+  const candidate = inspectInvoice(s, inv).candidate;
+  if (!candidate || Math.round(candidate.amount * 100) !== Math.round(amount * 100)) return { ok: false, rule: "unverified-payment", reason: "Current three-way evidence or verified payable amount does not match" };
   if (amount > APPROVAL_OVER && !approved) return { ok: false, rule: "needs-approval", reason: `over ${usd(APPROVAL_OVER)}: a person must approve`, needsApproval: true };
   return { ok: true };
 }
 
 function pay(c: Ctx, inv: Doc, amount: number, why: string, approved = false) {
+  const candidate = inspectInvoice(c.s, inv).candidate;
+  const passport = candidate ? decisionPassport(c.s, candidate, "paid") : undefined;
   const g = checkPayment(c.s, inv, amount, approved);
   if (!g.ok) {
-    if (g.needsApproval) { inv.status = "needs-approval"; inv.note = g.reason; c.log("Guard", inv, "needs approval", g.reason, { rule: g.rule, amount }); }
+    if (g.needsApproval) { inv.status = "needs-approval"; inv.proposedAmount = amount; inv.note = g.reason; c.log("Guard", inv, "needs approval", g.reason, { rule: g.rule, amount, passport: candidate ? decisionPassport(c.s, candidate, "needs approval") : undefined }); }
     else { inv.status = "blocked"; inv.note = g.reason; c.log("Guard", inv, "blocked", g.reason, { rule: g.rule, amount }); }
     return false;
   }
   c.s.cash = Math.round((c.s.cash - amount) * 100) / 100;
   inv.status = "paid"; inv.paidAmount = amount; inv.note = why;
   c.s.docs.push({ id: `OUT-${inv.id}`, number: `OUT-${inv.number}`, type: "PAYMENT_OUT", side: "AP", party: inv.party, ref: inv.number, amount, bank: inv.bank, status: "sent" });
-  c.log("Guard", inv, "paid", `${usd(amount)} to ${party(c.s, inv.party)?.name} (${inv.bank}). ${why}`, { amount });
+  c.log("Guard", inv, "paid", `${usd(amount)} to ${party(c.s, inv.party)?.name} (${inv.bank}). ${why}`, { amount, passport });
   return true;
 }
 
@@ -80,8 +86,9 @@ function sentinel(c: Ctx) {
 // ---------------- Paymaster: accounts payable ----------------
 function paymaster(c: Ctx) {
   const { s } = c;
+  const plan = buildTreasuryPlan(s);
   for (const inv of s.docs) {
-    if (inv.type !== "INVOICE" || inv.side !== "AP" || !["received", "waiting", "scheduled"].includes(inv.status)) continue;
+    if (inv.type !== "INVOICE" || inv.side !== "AP" || !["received", "waiting", "scheduled", "needs-approval"].includes(inv.status)) continue;
     const amount = inv.amount ?? 0;
     const po = inv.ref ? byNumber(s, inv.ref, "PO") : undefined;
     if (!po) { inv.status = "held"; inv.note = "no purchase order"; c.log("Paymaster", inv, "held", "No purchase order to match.", { rule: "no-po" }); continue; }
@@ -95,16 +102,24 @@ function paymaster(c: Ctx) {
       if (inv.status !== "waiting") c.log("Paymaster", inv, "waiting", `No delivery confirmation for ${po.number} yet. Not paying for goods we haven't received.`, { rule: "no-receipt" });
       inv.status = "waiting"; inv.note = "waiting for delivery confirmation"; continue;
     }
-    if (inv.discount && s.day <= inv.discount.untilDay) {
-      const net = Math.round(amount * (1 - inv.discount.pct / 100) * 100) / 100;
-      c.log("Paymaster", inv, "pay early", `3-way match OK. ${inv.discount.pct}% discount if paid by day ${inv.discount.untilDay}: paying ${usd(net)} now saves ${usd(amount - net)}.`, { amount: net });
-      pay(c, inv, net, `Early-pay discount taken (${usd(amount - net)} saved).`);
+    const candidate = plan.selected.find(x => x.id === inv.id);
+    if (candidate) {
+      if (inv.status === "needs-approval" && inv.proposedAmount === candidate.amount) continue;
+      c.log("Paymaster", inv, "treasury selected", `${candidate.reason}. Portfolio optimizer selects ${usd(candidate.amount)} with ${usd(candidate.value)} estimated avoidable cost.`, { amount: candidate.amount, passport: decisionPassport(s, candidate, "selected") });
+      pay(c, inv, candidate.amount, "CashPilot optimized payment plan.");
       continue;
     }
-    const due = inv.dueDay ?? 0;
+    const deferred = plan.deferred.find(x => x.id === inv.id);
+    if (deferred) {
+      const reason = "Deferred: protected liquidity / higher-value payments selected";
+      if (inv.note !== reason) c.log("Paymaster", inv, "treasury deferred", reason, { passport: decisionPassport(s, deferred, "deferred") });
+      inv.status = "scheduled"; inv.note = reason; delete inv.proposedAmount;
+      continue;
+    }
+    const due = po.dueDay ?? inv.dueDay ?? 0;
     if (due - s.day <= PAY_WITHIN_DAYS) {
-      if (inv.status !== "needs-approval") c.log("Paymaster", inv, "pay", `3-way match OK (${po.number}, ${dlv.number}). Due day ${due}: paying now.`, { amount });
-      pay(c, inv, amount, "Paid on time after a 3-way match.");
+      inv.status = "held"; inv.note = inspectInvoice(s, inv).reason;
+      c.log("Paymaster", inv, "held", inv.note, { rule: "treasury-ineligible", amount });
     } else if (inv.status !== "scheduled") {
       inv.status = "scheduled"; inv.note = `pay on day ${due - 2}`;
       c.log("Paymaster", inv, "scheduled", `3-way match OK. Due day ${due}; no discount, so paying close to the due date keeps cash longer.`, { amount });
@@ -167,7 +182,7 @@ export type B2BAgent = (typeof AGENT_NAMES)[number];
 export function runAgents(state: B2BState, now = new Date(), only?: B2BAgent): B2BState {
   const s = structuredClone(state);
   const c = ctx(s, now);
-  if (!only || only === "Sentinel") sentinel(c);
+  if (!only || only === "Sentinel" || only === "Paymaster") sentinel(c);
   if (!only || only === "Paymaster") paymaster(c);
   if (!only || only === "Collector") collector(c);
   return s;
@@ -187,7 +202,12 @@ export function approvePayment(state: B2BState, docId: string, by: string, now =
   const c = ctx(s, now);
   const inv = s.docs.find((x) => x.id === docId);
   if (!inv || inv.status !== "needs-approval") return { state, ok: false, reason: "nothing to approve" };
-  c.log("Human", inv, "approved", `${by} approved ${inv.number}.`, { amount: inv.amount });
-  const ok = pay(c, inv, inv.amount ?? 0, `Approved by ${by}.`, true);
+  const candidate = buildTreasuryPlan(s).selected.find(x => x.id === inv.id);
+  if (!candidate || candidate.amount !== inv.proposedAmount) {
+    c.log("Guard", inv, "approval rejected", "Recommendation is stale; run agents for a fresh plan.", { rule: "stale-plan" });
+    return { state: s, ok: false, reason: "Recommendation is stale; run agents again" };
+  }
+  c.log("Human", inv, "approved", `${by} approved ${inv.number}.`, { amount: candidate.amount, passport: decisionPassport(s, candidate, "approved") });
+  const ok = pay(c, inv, candidate.amount, `Approved by ${by}.`, true);
   return { state: s, ok, reason: ok ? "paid" : inv.note ?? "blocked" };
 }

@@ -22,13 +22,13 @@ const d = (x: Omit<Doc, "number"> & { number?: string }): Doc => ({ number: x.id
 const docs: Doc[] = [
   // --- AP scenarios ---
   // 1. Clean 3-way match, over $10k: needs a human approval
-  d({ id: "PO-501", type: "PO", side: "AP", party: "acme", amount: 12_400, status: "open" }),
+  d({ id: "PO-501", type: "PO", side: "AP", party: "acme", amount: 12_400, status: "open", dueDay: 5, operationalLoss: 9_000 }),
   d({ id: "DLV-501", type: "DELIVERY", side: "AP", party: "acme", ref: "PO-501", status: "confirmed", note: "40 t steel coil received" }),
   d({ id: "INV-A1001", type: "INVOICE", side: "AP", party: "acme", ref: "PO-501", amount: 12_400, dueDay: 5, bank: "Chase ****4417", status: "received" }),
   // 2. Duplicate of the same invoice (same number, sent twice)
   d({ id: "INV-A1001-b", number: "INV-A1001", type: "INVOICE", side: "AP", party: "acme", ref: "PO-501", amount: 12_400, dueDay: 5, bank: "Chase ****4417", status: "received", note: "arrived again by email" }),
   // 3. Early-pay discount 2/10
-  d({ id: "PO-502", type: "PO", side: "AP", party: "brightline", amount: 3_180, status: "open" }),
+  d({ id: "PO-502", type: "PO", side: "AP", party: "brightline", amount: 3_180, status: "open", dueDay: 30, discount: { pct: 2, untilDay: 10 }, lateFee: 300 }),
   d({ id: "DLV-502", type: "DELIVERY", side: "AP", party: "brightline", ref: "PO-502", status: "confirmed", note: "freight delivered" }),
   d({ id: "INV-B2203", type: "INVOICE", side: "AP", party: "brightline", ref: "PO-502", amount: 3_180, dueDay: 30, discount: { pct: 2, untilDay: 10 }, bank: "BofA ****2290", status: "received" }),
   // 4. Price above the PO
@@ -44,7 +44,7 @@ const docs: Doc[] = [
   d({ id: "PO-505", type: "PO", side: "AP", party: "delta", amount: 1_250, status: "open" }),
   d({ id: "INV-D4402", type: "INVOICE", side: "AP", party: "delta", ref: "PO-505", amount: 1_250, dueDay: 15, bank: "Wells ****1009", status: "received" }),
   // 7. Matched, not due yet: schedule for the due date
-  d({ id: "PO-506", type: "PO", side: "AP", party: "northwind", amount: 4_800, status: "open" }),
+  d({ id: "PO-506", type: "PO", side: "AP", party: "northwind", amount: 4_800, status: "open", dueDay: 25, operationalLoss: 2_000 }),
   d({ id: "DLV-506", type: "DELIVERY", side: "AP", party: "northwind", ref: "PO-506", status: "confirmed" }),
   d({ id: "INV-N3320", type: "INVOICE", side: "AP", party: "northwind", ref: "PO-506", amount: 4_800, dueDay: 25, bank: "Citi ****8812", status: "received" }),
   // 8. Invoice from a company that isn't a vendor, no PO
@@ -68,7 +68,7 @@ const docs: Doc[] = [
 
 export function seedState(now = new Date()): B2BState {
   return {
-    _id: "state", company: "Zhen LLC", day: 0, cash: START_CASH, startCash: START_CASH, resetAt: now.toISOString(),
+    _id: "state", company: "Zhen LLC", day: 0, cash: START_CASH, startCash: START_CASH, reserve: 10_000, obligations: 0, resetAt: now.toISOString(),
     parties: structuredClone(parties), docs: structuredClone(docs),
     events: [{ at: now.toISOString(), day: 0, agent: "System", action: "reset", reason: `Balances reset: Zhen LLC starts with $${START_CASH.toLocaleString("en-US")} and 13 open scenarios.` }],
   };

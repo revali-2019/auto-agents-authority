@@ -23,9 +23,23 @@ export type Doc = {
   flags?: string[];
   paidAmount?: number;
   approved?: boolean;
+  // Reviewed synthetic PO terms only; never take these from incoming email.
+  lateFee?: number;
+  operationalLoss?: number;
+  proposedAmount?: number;
 };
 
-export type Event = { at: string; day: number; agent: AgentName; doc?: string; action: string; amount?: number; reason: string; rule?: string };
+export type DecisionPassport = {
+  evidence: string[];
+  cash: number;
+  reserve: number;
+  obligations: number;
+  proposedAmount: number;
+  estimatedValue: number;
+  decision: string;
+};
+
+export type Event = { at: string; day: number; agent: AgentName; doc?: string; action: string; amount?: number; reason: string; rule?: string; passport?: DecisionPassport };
 
 export type B2BState = {
   _id: "state";
@@ -34,6 +48,8 @@ export type B2BState = {
   day: number;
   cash: number;
   startCash: number;
+  reserve?: number;
+  obligations?: number;
   resetAt: string;
   parties: Party[];
   docs: Doc[];

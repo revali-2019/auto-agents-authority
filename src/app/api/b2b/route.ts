@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const b = Body.safeParse(await req.json().catch(() => ({})));
   if (!b.success) return Response.json({ ok: false, reason: "bad request" }, { status: 400 });
   try {
-    let note = "";
+    let note = "", approvedOk = true;
     const s = await update((cur) => {
       const a = b.data.action;
       if (a === "reset") return seedState();
@@ -38,8 +38,9 @@ export async function POST(req: Request) {
       if (a === "advance") return advanceDays(cur, b.data.days ?? 30);
       const r = approvePayment(cur, b.data.docId ?? "", b.data.by || "an approver");
       note = r.reason;
+      approvedOk = r.ok;
       return r.state;
     });
-    return Response.json({ ok: true, note, state: s });
+    return Response.json({ ok: approvedOk, note, ...(approvedOk ? {} : { reason: note }), state: s });
   } catch (e) { return Response.json({ ok: false, reason: safeError(e) }, { status: 503 }); }
 }

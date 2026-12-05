@@ -72,11 +72,11 @@ Give your reason in one or two plain sentences that a non-trader understands.
 
 | Agent | Job | Decides | Can't |
 |---|---|---|---|
-| **Paymaster** | Accounts payable | When to pay a vendor: 3-way match (PO, delivery, invoice), price within 2% of the PO, take an early-pay discount, pay within 7 days of the due date, otherwise schedule | Pay a bank account that isn't on file, skip the guard |
+| **Paymaster** | Accounts payable | CashPilot portfolio selection: 3-way match, verified PO terms, maximize estimated avoidable loss within the protected cash budget | Pay a new bank account, breach reserves, skip the guard |
 | **Collector** | Accounts receivable | How to receive: apply payments to invoices, open a dispute on a short pay, remind on overdue, stop an invoice that doesn't match the contract, hold unidentified cash in suspense | Write off or change a client's terms |
 | **Sentinel** | Fraud watch | Holds bank-change emails, invoices to a non-file bank, non-vendors, no PO, urgency/CEO pressure, duplicates | Pay or approve anything: it only adds caution |
 
-The payment guard (`checkPayment()` in `src/lib/b2b/engine.ts`) has the final word: approved vendor, bank on file, no duplicate, cash available, over $10,000 needs a person, over $50,000 never. A human approval can't override the bank check, the duplicate check or the cap. Scenarios: `src/lib/b2b/seed.ts`; tests: `tests/b2b.test.ts`.
+The payment guard (`checkPayment()` in `src/lib/b2b/engine.ts`) has the final word: approved vendor, bank on file, no duplicate, current three-way evidence and amount, protected cash, over $10,000 needs a person, over $50,000 never. Approval must recheck current recommendation. CashPilot's optimizer (`src/lib/b2b/treasury.ts`) is read-only and cannot approve or execute; scenario projections must never change the ledger. Decision Passport stores evidence-linked structured events, not authenticated or immutable audit records. Scenarios: `src/lib/b2b/seed.ts`; tests: `tests/b2b.test.ts` and `tests/guard.test.ts`.
 
 ## 2. Rules for AI coding agents working on this code
 
