@@ -49,6 +49,7 @@ export async function claimOrderSlot(name: string, coolMs: number): Promise<bool
   return r.modifiedCount === 1;
 }
 
+/** Agents seen in the last 30 minutes (older ones are gone from the screen, not from the database). */
 export async function listFleet() {
-  return (await col()).find({}).sort({ desk: -1, _id: 1 }).limit(30).toArray();
+  return (await col()).find({ lastSeen: { $gt: new Date(Date.now() - 30 * 60_000) } }).sort({ desk: -1, _id: 1 }).limit(30).toArray();
 }
