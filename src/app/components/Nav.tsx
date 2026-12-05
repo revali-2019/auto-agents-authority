@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PhoneQR } from "./QR";
+import VersionTag from "./VersionTag";
 
 const TABS = [
   { href: "/", label: "Trading" },
@@ -35,7 +36,7 @@ export function Band({ title, sub }: { title: string; sub: string }) {
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
-          <span className="rounded-full bg-white/10 px-3 py-1 text-sm text-navy-ink">Paper money · Alpaca · BTC / ETH</span>
+          <span className="flex flex-wrap gap-2"><span className="rounded-full bg-white/10 px-3 py-1 text-sm text-navy-ink">Paper money · Alpaca · BTC / ETH</span><VersionTag /></span>
         </div>
         <p className="mt-2 max-w-2xl text-navy-ink">{sub}</p>
         <Nav />

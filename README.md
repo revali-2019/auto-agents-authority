@@ -4,6 +4,8 @@ Agentic Finance Hack (tokens&, New York, 2026-12-05). Next.js app, deployed on V
 
 Paper money only. No real funds, no real broker keys.
 
+Version and release notes: the app's top bar (`v…`) links to **What's new** (`/changelog`); source in `src/release.ts`. Agent spec (role, rules, prompt): [`AGENTS.md`](AGENTS.md).
+
 ## How it works
 
 Agents act on paper money by themselves, inside limits enforced in code. The agent may only **propose**; a plain-code guard **decides**; every step is **logged**. These diagrams are kept up to date as the app grows (see `design.md` for the detail).

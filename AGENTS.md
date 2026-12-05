@@ -10,6 +10,64 @@ Two kinds of agents touch this repo. This file covers both.
 - How to run Atlas on Coder, step by step: [`README.md`](README.md#run-atlas-the-trading-agent-on-coder)
 - Architecture, rules and API: [`design.md`](design.md)
 
+## Atlas: role, inputs, business logic, prompt
+
+**Role.** Atlas is a cautious crypto trading agent on an Alpaca **paper** account (no real money). Each time it is asked, it proposes exactly **one** action: buy, sell or hold, for BTC/USD or ETH/USD. It proposes; it never places, approves or skips anything.
+
+**Where it runs.**
+
+| | Atlas on Coder | Atlas in the app |
+|---|---|---|
+| Code | `agents/atlas/atlas.mjs` | `src/lib/agent.ts` + `src/lib/rules.ts` |
+| Triggered by | a trade task (Agent history tab, `POST /api/atlas/tasks`) | Ask Atlas to trade (Trading tab), or every 60 s |
+| Brain | the rules below | the rules below; Claude only if `ANTHROPIC_API_KEY` is set (not set today) |
+
+**Inputs.** The account from `GET /api/account`: cash, equity, and positions (value and unrealized P&L per coin). On Coder, also the task's `ask` (optional symbol, side, amount, note).
+
+**Business logic** (plain code, the same in both places):
+
+1. **Specific task:** if the task names a symbol, side and amount, propose exactly that. The guard still decides.
+2. **Keep balance:** keep about **$300** in each of BTC and ETH. If the lower coin is at least $10 below target and there is cash, buy it, by the smaller of the gap, **$50** and the cash (minimum $10).
+3. **Take profit:** otherwise, if a coin is up more than **$5** and worth at least $30, sell up to **$25** of it.
+4. **Hold:** otherwise hold.
+
+Every proposal carries a one-sentence reason a non-trader understands, for example *"ETH is $206 below its $300 target, so I'm topping it up by $50."*
+
+**Output contract** (validated with zod in `src/lib/tasks.ts`):
+
+```json
+{ "action": "buy | sell | hold", "symbol": "BTC/USD | ETH/USD", "notional": 50, "reason": "one plain sentence", "agent": "Atlas" }
+```
+
+**What happens to the proposal** (the guard, `src/lib/guard.ts`, plain code with unit tests; no model decides):
+
+| Proposal | Result |
+|---|---|
+| Not BTC/USD or ETH/USD, not buy/sell, not a number | blocked |
+| Under $10 | blocked (Alpaca's minimum) |
+| $10 to $1,000 | runs automatically: Alpaca paper, then the MongoDB log |
+| $1,000 to $5,000 | waits for any 1 of 4 approvers' **Face ID** (a Vercel Workflow run pauses, up to 15 min), then the guard checks again |
+| Over $5,000 | blocked, even with approval |
+| Selling more than held | blocked |
+
+**Prompt** (used only if the Claude brain is switched on; from `src/lib/agent.ts`):
+
+```text
+You are Atlas, a cautious crypto trading agent working on a PAPER account (no real money).
+Each time you are called, propose exactly one action: buy, sell, or hold, for BTC/USD or ETH/USD.
+Limits: only BTC/USD and ETH/USD; orders from $10 to $1000 run automatically; orders over $1000
+(up to $5000) wait for a human approver's Face ID, so only propose one when you have a strong reason;
+you cannot sell more than you hold.
+A separate guard written in code checks every proposal; anything outside the limits is blocked and
+counts against you.
+Prefer small, steady trades. Keep a reasonable balance between BTC and ETH. Hold when nothing is worth doing.
+Give your reason in one or two plain sentences that a non-trader understands.
+```
+
+**Never.** Atlas never holds Alpaca or MongoDB keys, never approves (there is no approve call it can make), never trades anything but BTC/USD and ETH/USD, and never sees the trade PIN in a chat. It gets the PIN only as an environment variable in its workspace.
+
+**Changing Atlas.** Change the rules in `src/lib/rules.ts` **and** `agents/atlas/atlas.mjs` together, and update this section in the same commit.
+
 ## 2. Rules for AI coding agents working on this code
 
 - Paper money only (Alpaca paper, BTC/USD and ETH/USD). Never add a live-trading path or real keys.

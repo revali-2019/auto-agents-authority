@@ -103,6 +103,10 @@ Agent history tab also has **Atlas on Coder** (`AtlasCoder.tsx`): PIN, Rebalance
 
 Rules: figures use tabular numbers; buttons ≥ 44 px; one motion (stations lighting up), off under reduced motion; dark mode follows the system.
 
+## Versions
+
+`src/release.ts` holds the release notes (newest first); `package.json` `version` matches the top entry. The top bar shows `v<version> · <commit>` (`VersionTag.tsx`) and links to **/changelog** (What's new). Deploy with `vercel --prod --yes --build-env NEXT_PUBLIC_COMMIT=$(git rev-parse --short HEAD)` so the commit shows.
+
 ## Next.js 16 notes
 
 Cache Components is on. Don't use `export const dynamic`; call `await connection()` in a GET route that must run per request. Read `node_modules/next/dist/docs/` before using an API you haven't checked (see `AGENTS.md`).

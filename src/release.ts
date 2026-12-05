@@ -1,0 +1,71 @@
+// Release notes shown in the app (/changelog) and the version tag in the top bar.
+// Every production deploy: add an entry at the top, bump package.json "version", and deploy with
+//   vercel --prod --yes --build-env NEXT_PUBLIC_COMMIT=$(git rev-parse --short HEAD)
+export type Release = { version: string; date: string; title: string; summary: string; changes: string[] };
+
+export const RELEASES: Release[] = [
+  {
+    version: "0.8.1", date: "2026-12-05",
+    title: "Version number, What's new, and Atlas's rules written down",
+    summary: "The top bar shows the version and the code it was built from; this page says what each deploy changed.",
+    changes: ["Version tag in the top bar, linked here", "Release notes for every deploy so far", "AGENTS.md: Atlas's role, inputs, business logic, output, prompt and limits", "Atlas on Coder now uses the same rules as the in-app Atlas (keep ~$300 per coin, take small profits)"],
+  },
+  {
+    version: "0.8.0", date: "2026-12-05",
+    title: "Atlas runs on Coder; Vercel Workflow takes its trades through the guard",
+    summary: "Atlas, our trading agent, now runs in a Coder workspace. You give it a task on the Agent history tab; a Vercel Workflow run waits for Atlas's answer, then the guard decides. Over $1,000 pauses for an approver's Face ID. Atlas holds no broker keys and can't approve.",
+    changes: [
+      "Atlas on Coder (agents/atlas/atlas.mjs): claims a task, proposes one order with a reason",
+      "Agent history tab: Atlas on Coder card with Rebalance ($50), Buy $1,500 (Face ID) and Buy $6,000 (blocked)",
+      "Fix: an instant answer from Atlas was lost; each run now starts with its pause already in place",
+      "If a run can't be resumed, the proposal goes through the guard directly, so a task never hangs",
+      "One fixed broker order id per task and per approval, so a retry can't trade twice",
+      "AGENTS.md and agents/README.md explain each agent, what it may and may not do",
+    ],
+  },
+  {
+    version: "0.7.0", date: "2026-12-05",
+    title: "Big orders wait in a Vercel Workflow run",
+    summary: "An order over $1,000 becomes a durable workflow run that pauses until an approver uses Face ID, someone denies it, or 15 minutes pass. Then the run places it through the guard again.",
+    changes: ["Approval workflow (pause on a hook)", "GET /api/approvals/:id shows the approval and its run", "Only the Face ID route can mark an approval for execution"],
+  },
+  {
+    version: "0.6.0", date: "2026-12-05",
+    title: "QR codes",
+    summary: "Open the app on a phone in one scan, and invite approvers with a QR.",
+    changes: ["Open on phone in the top bar", "/qr page for the projector, with Download PNG", "QR under each approver invite link"],
+  },
+  {
+    version: "0.5.0", date: "2026-12-05",
+    title: "Face ID approvals and Agent history",
+    summary: "Orders from $1,000 to $5,000 wait for any 1 of 4 approvers to approve with Face ID; over $5,000 is always blocked. Every Atlas run is logged.",
+    changes: ["Approvals tab with invite links (max 4 approvers)", "Agent history tab", "Atlas uses built-in rules (no AI key needed)"],
+  },
+  {
+    version: "0.4.0", date: "2026-12-05",
+    title: "Atlas, the trading agent",
+    summary: "Atlas proposes one trade at a time through the same guarded path as a person. Desktop two-column layout; installable app.",
+    changes: ["Ask Atlas to trade, or every 60 s", "Desktop layout", "App manifest"],
+  },
+  {
+    version: "0.3.0", date: "2026-12-05",
+    title: "See what happened to each order",
+    summary: "Starting vs current balance, and the order path: request, guard, Alpaca, fill, MongoDB.",
+    changes: ["Order path stations", "Order log with steps"],
+  },
+  {
+    version: "0.2.0", date: "2026-12-05",
+    title: "Paper trading with a guard",
+    summary: "Alpaca paper orders for BTC/USD and ETH/USD, checked by a plain-code guard and logged to MongoDB, behind a trade PIN.",
+    changes: ["Guard: allowed coins, size limits, no short selling", "Trade PIN", "Orders logged"],
+  },
+  {
+    version: "0.1.0", date: "2026-12-05",
+    title: "Start",
+    summary: "Next.js app on Vercel with MongoDB and a health check.",
+    changes: ["Scaffold, /api/health, tests"],
+  },
+];
+
+export const CURRENT = RELEASES[0];
+export const COMMIT = process.env.NEXT_PUBLIC_COMMIT || "local";
