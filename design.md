@@ -76,6 +76,13 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 - Approve: `/api/approvals/:id/options` gives a challenge stored one-shot in `webauthn_flows` (5 min); Face ID; `/verify` checks signature + counter; atomic `pending -> approving` (no double execution); the order runs through the **guard again** with `approved: true` (holdings, cap, symbol still checked); Alpaca; ledger with `approvedBy`.
 - Deny needs no Face ID (it only adds caution). Atlas can propose a big order but can never approve one.
 
+## Home, approvals for both desks, agents on Coder (v0.10.0)
+
+- `/` is the landing page (`src/app/page.tsx`): the flow (agent proposes → guard → Face ID → broker/payment → logged), one card per use case (Trading `/trading`, Payments B2B, Approvals, Agent history), everything waiting for a person (trades and B2B payments), and **Agents running on Coder**.
+- **B2B payment approvals use Face ID** like trades: `POST /api/b2b/approve/options {docId}` then `/verify` (same approvers, one-shot challenge with ref `b2b:<docId>`); `approvePayment` re-runs the payment guard; the save is rev-conditional so it can't pay twice. `POST /api/b2b/deny` needs no Face ID (adds caution only). The PIN API no longer has `approve`: a PIN is something an agent holds. Shown on Approvals, Home, and the top of Payments B2B (`B2BApprovals.tsx`).
+- **Fleet** (`src/lib/fleet.ts`, MongoDB `agent_fleet`): agents send `x-agent`, `x-agent-runtime` (`coder` when `CODER` is set), `x-agent-workspace` (`CODER_WORKSPACE_NAME`), `x-agent-host`. `GET /api/fleet` lists them; `CoderFleet.tsx` shows live (seen < 90 s) / offline, workspace, last action. `POST /api/fleet/order` (PIN): a trading agent proposes one order → `executeOrder` (same guard, Face ID over $1,000), at most one order per agent per 30 s (atomic slot).
+- Trading agents on Coder (`agents/trading/`): Scout (momentum), Trimmer (concentration), RedTeam (attacks the guard; all attacks unit-tested as blocked). Plus Atlas (tasks) and the three Zhen agents.
+
 ## Screen
 
 Three tabs in the navy band, plus **Open on phone** (a QR of the current page with Download PNG and Full screen, `src/app/components/QR.tsx`). **`/qr`** is a big QR for the projector or a slide: pick Trading / Approvals / Agent history, Download PNG (1024 px), Copy link (`src/app/components/QRPage.tsx`). Tabs: **Trading** (`/`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts).

@@ -5,6 +5,18 @@ export type Release = { version: string; date: string; title: string; summary: s
 
 export const RELEASES: Release[] = [
   {
+    version: "0.10.0", date: "2026-12-05",
+    title: "Home page, Face ID for B2B payments, more trading agents on Coder",
+    summary: "A landing page shows the use cases, everything waiting for a person, and every agent running on Coder. B2B payments over $10,000 now need Face ID, the same as big trades (a PIN can no longer approve, because agents hold the PIN). Three new trading agents run on Coder: Scout, Trimmer and RedTeam.",
+    changes: [
+      "Home (/): flow, use-case cards, approvals for trades and payments, live Coder agents. Trading moved to /trading",
+      "B2B approve with Face ID on Payments B2B, Approvals and Home; Deny without Face ID",
+      "Agents running on Coder panel: live/offline, workspace, host, last action",
+      "Scout (momentum), Trimmer (concentration risk), RedTeam (attacks the guard; all attacks unit-tested as blocked)",
+      "Each Coder agent: at most one order per 30 s; same guard and Face ID limits as people",
+    ],
+  },
+  {
     version: "0.9.1", date: "2026-12-05",
     title: "Payments B2B: all transactions in one colour-coded table",
     summary: "Every invoice and payment of Zhen LLC in one table, coloured by stage: Needs you (amber), Stuck (magenta), In progress (navy), Received (grey), Closed (green). A callout lists what needs attention with the reason, and rows that changed since the last refresh are outlined with was → now.",

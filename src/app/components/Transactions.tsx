@@ -65,7 +65,7 @@ export default function Transactions({ s, changed, onApprove }: { s: B2BState; c
                 <span className="tnum">{usd(d.amount)}</span>
                 <span className="text-mute">{name(d.party)}: {d.note ?? ev?.reason ?? d.text ?? ""}</span>
                 {d.status === "needs-approval" && (
-                  <button onClick={() => onApprove(d)} className="ml-auto min-h-9 rounded-lg bg-navy px-3 text-xs font-bold text-white">Approve</button>
+                  <button onClick={() => onApprove(d)} className="ml-auto min-h-9 rounded-lg bg-navy px-3 text-xs font-bold text-white">Approve with Face ID</button>
                 )}
               </li>
             ))}

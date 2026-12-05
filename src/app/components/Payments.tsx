@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Transactions from "./Transactions";
+import B2BApprovals, { approveB2B } from "./B2BApprovals";
+import CoderFleet from "./CoderFleet";
 import type { B2BState, Doc, Event, Party } from "@/lib/b2b/types";
 
 const PIN_KEY = "aaa-trade-pin";
@@ -30,7 +32,7 @@ function DocRow({ d, onApprove }: { d: Doc; onApprove?: (d: Doc) => void }) {
       </div>
       {(d.note || d.text) && <p className="mt-1 text-xs text-mute">{d.note ?? d.text}</p>}
       {d.status === "needs-approval" && onApprove && (
-        <button onClick={() => onApprove(d)} className="mt-2 min-h-11 w-full rounded-lg bg-navy font-bold text-white">Approve payment {usd(d.amount)}</button>
+        <button onClick={() => onApprove(d)} className="mt-2 min-h-11 w-full rounded-lg bg-navy font-bold text-white">Approve {usd(d.amount)} with Face ID</button>
       )}
     </li>
   );
@@ -93,7 +95,13 @@ export default function Payments() {
     setMsg(j.ok ? `${label}${j.note ? `: ${j.note}` : ""}` : j.reason ?? "failed");
     setBusy(false);
   };
-  const approve = (d: Doc) => act({ action: "approve", docId: d.id, by: "rbee" }, `Approved ${d.number}`);
+  // Approving a payment needs Face ID from a registered approver (a PIN is not enough: agents hold the PIN).
+  const approve = async (d: Doc) => {
+    setBusy(true); setMsg("");
+    const r = await approveB2B(d);
+    if (r.state) take(r.state);
+    setMsg(r.text); setBusy(false);
+  };
 
   if (!s) return <p className="text-mute">Loading Zhen LLC…</p>;
   const change = s.cash - s.startCash;
@@ -104,6 +112,7 @@ export default function Payments() {
 
   return (
     <div className="space-y-6">
+      <B2BApprovals compact />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)_minmax(0,1fr)]">
         <Column title="← Accounts payable" sub="Vendors we pay: POs, deliveries, invoices, bank details" parties={ap} docs={s.docs.filter((d) => d.side === "AP")} onApprove={approve} />
 
@@ -141,6 +150,8 @@ export default function Payments() {
 
         <Column title="Accounts receivable →" sub="Clients who pay us: contracts, invoices, incoming payments" parties={ar} docs={s.docs.filter((d) => d.side === "AR")} onApprove={approve} />
       </div>
+
+      <CoderFleet desk="b2b" title="Payment agents on Coder" />
 
       <Transactions s={s} changed={changed} onApprove={approve} />
 

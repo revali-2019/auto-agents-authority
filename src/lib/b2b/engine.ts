@@ -191,3 +191,15 @@ export function approvePayment(state: B2BState, docId: string, by: string, now =
   const ok = pay(c, inv, inv.amount ?? 0, `Approved by ${by}.`, true);
   return { state: s, ok, reason: ok ? "paid" : inv.note ?? "blocked" };
 }
+
+/** A person says no. Adds caution only, so it needs no Face ID. */
+export function denyPayment(state: B2BState, docId: string, by: string, now = new Date()): { state: B2BState; ok: boolean; reason: string } {
+  const s = structuredClone(state);
+  const c = ctx(s, now);
+  const inv = s.docs.find((x) => x.id === docId);
+  if (!inv || inv.status !== "needs-approval") return { state, ok: false, reason: "nothing to deny" };
+  inv.status = "held";
+  inv.note = `Denied by ${by}; will not be paid.`;
+  c.log("Human", inv, "denied", `${by} denied ${inv.number}; it will not be paid.`, { amount: inv.amount });
+  return { state: s, ok: true, reason: "denied" };
+}

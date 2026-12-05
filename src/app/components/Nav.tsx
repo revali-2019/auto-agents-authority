@@ -5,10 +5,11 @@ import { PhoneQR } from "./QR";
 import VersionTag from "./VersionTag";
 
 const TABS = [
-  { href: "/", label: "Trading" },
+  { href: "/", label: "Home" },
+  { href: "/trading", label: "Trading" },
+  { href: "/payments", label: "Payments B2B" },
   { href: "/approve", label: "Approvals" },
   { href: "/agents", label: "Agent history" },
-  { href: "/payments", label: "Payments B2B" },
 ];
 
 /** Tabs in the navy band. */

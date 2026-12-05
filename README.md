@@ -102,6 +102,19 @@ cd ~/auto-agents-authority && git pull
 
 Then on the **Payments B2B** tab press **Reset balances** and watch the agents pick up the scenarios by themselves. `status`, `stop`, `restart` also work.
 
+## Run all the agents on Coder
+
+In the Coder workspace terminal (after `./agents/atlas/atlas.sh setup` once):
+
+```bash
+cd ~/auto-agents-authority && git pull
+./agents/trading/trading.sh start   # Scout (momentum), Trimmer (risk), RedTeam (attacks the guard)
+./agents/zhen/zhen.sh start         # Sentinel, Paymaster, Collector (Payments B2B)
+./agents/atlas/atlas.sh start       # Atlas (trade tasks)
+```
+
+They show up live on Home, Trading and Payments B2B under **Agents running on Coder**. Approving anything big (trades over $1,000, payments over $10,000) needs Face ID; no agent can approve. Details: `agents/README.md`.
+
 ## Run Atlas (the trading agent) on Coder
 
 Atlas runs in a Coder workspace and places our trades. It holds no broker or database keys: it claims a trade task from the app, proposes one order, and a Vercel Workflow run sends that through the guard (Face ID over $1,000). Details and the step-by-step diagram: [`agents/README.md`](agents/README.md).

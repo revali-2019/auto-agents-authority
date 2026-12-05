@@ -5,6 +5,9 @@
 // and anything over $1,000 waits for a human's Face ID. Atlas cannot approve.
 //
 //   APP_URL=https://ea-auto-agents.vercel.app TRADE_PIN=... node agents/atlas/atlas.mjs
+import { hostname } from "node:os";
+// Who am I and where: shown on the app's "Agents on Coder" panel. Coder sets CODER=true in every workspace.
+const WHERE = { "x-agent-runtime": process.env.CODER ? "coder" : "local", "x-agent-workspace": process.env.CODER_WORKSPACE_NAME || "", "x-agent-host": hostname() };
 const APP = (process.env.APP_URL || "https://ea-auto-agents.vercel.app").replace(/\/$/, "");
 const PIN = process.env.TRADE_PIN || "";
 const NAME = process.env.AGENT_NAME || "Atlas";
@@ -17,7 +20,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 async function api(path, opts = {}) {
   const res = await fetch(APP + path, {
     ...opts,
-    headers: { "content-type": "application/json", "x-trade-pin": PIN, "x-agent": `${NAME}@coder`, ...(opts.headers || {}) },
+    headers: { "content-type": "application/json", "x-trade-pin": PIN, "x-agent": `${NAME}@coder`, ...WHERE, ...(opts.headers || {}) },
     signal: AbortSignal.timeout(20000),
   });
   return { status: res.status, ...(await res.json().catch(() => ({}))) };
