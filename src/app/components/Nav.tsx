@@ -8,6 +8,7 @@ const TABS = [
   { href: "/", label: "Trading" },
   { href: "/approve", label: "Approvals" },
   { href: "/agents", label: "Agent history" },
+  { href: "/payments", label: "Payments B2B" },
 ];
 
 /** Tabs in the navy band. */

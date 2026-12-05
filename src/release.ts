@@ -5,6 +5,17 @@ export type Release = { version: string; date: string; title: string; summary: s
 
 export const RELEASES: Release[] = [
   {
+    version: "0.9.0", date: "2026-12-05",
+    title: "Payments B2B: Zhen LLC with three payment agents",
+    summary: "A new tab simulates a company's payables and receivables. Zhen LLC sits in the middle, vendors on the left, clients on the right. Paymaster decides when to pay, Collector decides how to receive, Sentinel holds anything that looks like fraud. A plain-code guard has the final word on every payment out. Simulated money; Reset brings it back to the start.",
+    changes: [
+      "13 scenarios: 3-way match, duplicate invoice, 2/10 early-pay discount, price above PO, 'we changed our bank' fraud, missing delivery, pay on due date, non-vendor invoice, full pay, short pay, overdue reminder, invoice below contract price, cash with no remittance",
+      "Guard: approved vendor, bank on file, no duplicates, cash available, over $10,000 needs a person, over $50,000 never (approval can't override it)",
+      "Run the agents, +30 days, Reset balances, Approve payment",
+      "12 new unit tests",
+    ],
+  },
+  {
     version: "0.8.1", date: "2026-12-05",
     title: "Version number, What's new, and Atlas's rules written down",
     summary: "The top bar shows the version and the code it was built from; this page says what each deploy changed.",

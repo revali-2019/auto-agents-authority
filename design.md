@@ -103,6 +103,18 @@ Agent history tab also has **Atlas on Coder** (`AtlasCoder.tsx`): PIN, Rebalance
 
 Rules: figures use tabular numbers; buttons ≥ 44 px; one motion (stations lighting up), off under reduced motion; dark mode follows the system.
 
+## Payments B2B (Zhen LLC)
+
+Tab `/payments` (`Payments.tsx`). **Simulated money** (no bank, no broker): one MongoDB document `b2b/_id:"state"` (`src/lib/b2b/store.ts`); **Reset balances** reseeds from `src/lib/b2b/seed.ts` ($250,000 and 13 scenarios). Layout: Accounts payable (vendors: POs, deliveries, invoices, bank-change emails) | **Zhen LLC** (cash, day, Run the agents, +30 days, Reset, agent cards) | Accounts receivable (clients: contracts, invoices, payments in); agent log below.
+
+Agents (plain code, `src/lib/b2b/engine.ts`, tests `tests/b2b.test.ts`), run in order Sentinel → Paymaster → Collector:
+- **Sentinel** (fraud watch): holds bank-change emails, invoices paying a non-file bank, non-vendors, no PO, pressure language, duplicates. Only flags and holds.
+- **Paymaster** (AP): 3-way match (PO, delivery, invoice), price within 2% of PO, takes early-pay discounts, pays when due within 7 days, else schedules.
+- **Collector** (AR): checks draft invoices against the contract price, applies payments in, short pay = dispute, overdue = reminder, no remittance = suspense.
+- **Guard** `checkPayment()`: approved vendor, bank on file, no duplicate, positive, ≤ cash, > $10,000 needs a person, > $50,000 never (approval can't override bank, duplicate, cap).
+
+API `GET /api/b2b`, `POST /api/b2b` (PIN) `{action: run | advance | reset | approve, docId?, days?}`.
+
 ## Versions
 
 `src/release.ts` holds the release notes (newest first); `package.json` `version` matches the top entry. The top bar shows `v<version> · <commit>` (`VersionTag.tsx`) and links to **/changelog** (What's new). Deploy with `vercel --prod --yes --build-env NEXT_PUBLIC_COMMIT=$(git rev-parse --short HEAD)` so the commit shows.

@@ -87,6 +87,10 @@ flowchart LR
 
 Dotted = planned, not built yet.
 
+## Payments B2B (Zhen LLC)
+
+The **Payments B2B** tab simulates a company's payables and receivables with simulated money: Zhen LLC in the middle, vendors on the left, clients on the right. Press **Run the agents**: **Sentinel** holds fraud (a "we changed our bank" email, a duplicate invoice, a non-vendor), **Paymaster** pays what is matched and due (and takes a 2% early-pay discount), **Collector** applies incoming payments, disputes a short pay, reminds an overdue client and stops an invoice below the contract price. Over $10,000 waits for **Approve payment**; **+30 days** pays scheduled invoices; **Reset balances** starts over. Agent spec: [`AGENTS.md`](AGENTS.md#payments-b2b-agents-zhen-llc-simulated-money).
+
 ## Run Atlas (the trading agent) on Coder
 
 Atlas runs in a Coder workspace and places our trades. It holds no broker or database keys: it claims a trade task from the app, proposes one order, and a Vercel Workflow run sends that through the guard (Face ID over $1,000). Details and the step-by-step diagram: [`agents/README.md`](agents/README.md).
