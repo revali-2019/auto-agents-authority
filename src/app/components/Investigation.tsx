@@ -167,6 +167,39 @@ function Plan({ run, steps }: { run: Run; steps: RecipeInfo["steps"] }) {
   );
 }
 
+/** `code` spans inside a piece of text. */
+const codeSpans = (s: string, k: string): ReactNode[] => s.split(/(`[^`\n]+`)/g).map((p, i) =>
+  /^`[^`]+`$/.test(p) ? <code key={`${k}-${i}`} className="rounded bg-page px-1 font-mono text-[0.85em]">{p.slice(1, -1)}</code> : p);
+/** **bold** (it may run over a line break) and `code`. */
+const inline = (s: string): ReactNode[] => s.split(/(\*\*[\s\S]+?\*\*)/g).flatMap((p, i) =>
+  /^\*\*[\s\S]+\*\*$/.test(p) ? [<strong key={`b${i}`}>{codeSpans(p.slice(2, -2), `b${i}`)}</strong>] : codeSpans(p, `t${i}`));
+
+/** Just enough Markdown for what a model writes (Gemini's memos, a case note): paragraphs, "#" headings, "-" lists, **bold**, `code`.
+ *  Built as React elements, never as HTML. Plain text comes out as it went in. */
+function Md({ text }: { text: string }) {
+  const out: ReactNode[] = [];
+  text.split(/\n\s*\n/).forEach((block, b) => {
+    let para: string[] = [], items: string[] = [];
+    const flushPara = () => {
+      if (!para.length) return;
+      const s = para.join("\n"), h = /^#{1,6}\s+([\s\S]*)$/.exec(s);
+      out.push(<p key={`p${b}-${out.length}`} className={`whitespace-pre-wrap ${h ? "font-bold" : ""}`}>{inline(h ? h[1] : s)}</p>);
+      para = [];
+    };
+    const flushList = () => {
+      if (!items.length) return;
+      out.push(<ul key={`l${b}-${out.length}`} className="list-disc space-y-0.5 pl-5">{items.map((it, i) => <li key={i}>{inline(it)}</li>)}</ul>);
+      items = [];
+    };
+    for (const line of block.replace(/^\n+|\n+$/g, "").split("\n")) {
+      const m = /^\s*(?:[-*•]|\d+\.)\s+(.*)$/.exec(line);
+      if (m) { flushPara(); items.push(m[1]); } else { flushList(); para.push(line); }
+    }
+    flushPara(); flushList();
+  });
+  return <>{out}</>;
+}
+
 function ThoughtRow({ t, mode }: { t: ThoughtItem; mode?: Mode }) {
   const label = t.label ?? (mode === "demo" ? "Agent (scripted)" : t.style === "thinking" ? "Thinking" : "Agent");
   return (
@@ -174,7 +207,9 @@ function ThoughtRow({ t, mode }: { t: ThoughtItem; mode?: Mode }) {
       <Dot cls="mt-0.5 border border-rule bg-panel text-mute"><Icon className="h-3.5 w-3.5"><path d="M4 5h16v10H9l-5 4z" /></Icon></Dot>
       <div className="min-w-0">
         <div className="text-xs font-bold uppercase tracking-wide text-mute">{label}</div>
-        <p className="whitespace-pre-wrap text-sm leading-relaxed">{t.text}{t.open && <span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 bg-mute motion-safe:animate-pulse" />}</p>
+        {/* While it streams: plain text and a cursor. Once finished: its Markdown, laid out. */}
+        {t.open ? <p className="whitespace-pre-wrap text-sm leading-relaxed">{t.text}<span aria-hidden className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 bg-mute motion-safe:animate-pulse" /></p>
+          : <div className="space-y-2 text-sm leading-relaxed"><Md text={t.text} /></div>}
       </div>
     </li>
   );
@@ -222,7 +257,7 @@ function VerdictCard({ v }: { v: Verdict }) {
           : v.friction ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-sm font-bold">{v.friction === "hold" ? "Hold" : "Ask the customer"}</span> : null}
       </div>
       <div className="space-y-3 p-4">
-        <p className="leading-relaxed">{v.summary}</p>
+        <div className="space-y-2 leading-relaxed"><Md text={v.summary} /></div>
         {v.gate && (
           <p className="rounded-lg border border-rule p-3 text-sm">
             <b>Policy gate (code):</b>{" "}
