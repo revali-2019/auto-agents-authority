@@ -48,3 +48,10 @@ export async function denyApproval(id: string, by: string): Promise<boolean> {
   const r = await (await col<Approval>("approvals")).updateOne({ _id: id, status: "pending" }, { $set: { status: "denied", deniedBy: by, decidedAt: new Date() } });
   return r.modifiedCount === 1;
 }
+
+/** What became of each approval request: id -> status. Unknown ids are left out. */
+export async function statusesFor(ids: string[]): Promise<Map<string, ApprovalStatus>> {
+  if (!ids.length) return new Map();
+  const rows = await (await col<Approval>("approvals")).find({ _id: { $in: ids } }, { projection: { status: 1 } }).toArray();
+  return new Map(rows.map((r) => [r._id, r.status]));
+}

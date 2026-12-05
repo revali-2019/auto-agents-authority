@@ -8,6 +8,7 @@ const PAGES = [
   { path: "/payments", label: "Payments B2B" },
   { path: "/approve", label: "Approvals" },
   { path: "/agents", label: "Agent history" },
+  { path: "/transactions", label: "Transactions" },
 ];
 
 /** /qr: one big QR to put on the projector or print, with a page picker, Download PNG and Copy link. */

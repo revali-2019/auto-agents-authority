@@ -24,3 +24,10 @@ export async function recent(limit = 20): Promise<LedgerEntry[]> {
   if (!dbConfigured()) return [];
   return (await getDb()).collection<LedgerEntry>("orders").find({}, { projection: { _id: 0 } }).sort({ at: -1 }).limit(limit).toArray();
 }
+
+/** Like recent(), but deeper and with each row's id, for the Transactions page. */
+export async function history(limit = 200): Promise<(LedgerEntry & { id: string })[]> {
+  if (!dbConfigured()) return [];
+  const rows = await (await getDb()).collection<LedgerEntry>("orders").find({}).sort({ at: -1 }).limit(limit).toArray();
+  return rows.map(({ _id, ...r }) => ({ ...r, id: String(_id) }));
+}

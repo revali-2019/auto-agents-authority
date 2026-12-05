@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkOrder } from "../src/lib/guard";
+import { checkOrder, GUARD_RULES } from "../src/lib/guard";
 
 const ok = { symbol: "BTC/USD", side: "buy", notional: 25 };
 
@@ -54,5 +54,18 @@ describe("guard", () => {
   it("rounds to cents", () => {
     const d = checkOrder({ ...ok, notional: 12.3456 });
     expect(d.ok && d.order.notional).toBe(12.35);
+  });
+  it("GUARD_RULES lists the rules in the order checkOrder runs them", () => {
+    // Each input breaks its own rule and every rule after it, so the first one named proves the order.
+    const inputs = [
+      { symbol: "X", side: "x", notional: "abc" },
+      { symbol: "BTC/USD", side: "x", notional: "abc" },
+      { symbol: "BTC/USD", side: "buy", notional: "abc" },
+      { symbol: "BTC/USD", side: "sell", notional: 5, heldValue: 1 },
+      { symbol: "BTC/USD", side: "sell", notional: 6000, heldValue: 100 },
+      { symbol: "BTC/USD", side: "sell", notional: 2000, heldValue: 100 },
+      { symbol: "BTC/USD", side: "buy", notional: 1500 },
+    ];
+    expect(inputs.map((i) => { const d = checkOrder(i); return d.ok ? "ok" : d.rule; })).toEqual(GUARD_RULES.map((r) => r.id));
   });
 });

@@ -11,6 +11,7 @@ Agents act on paper money by themselves, inside limits enforced in code. They **
 | **Sentinel / Paymaster / Collector** | Coder (`agents/zhen/agent.mjs`) | Zhen LLC payments: fraud hold, pay vendors, receive from clients | Run their own rules via `/api/b2b` | Approve a payment (Face ID only) |
 | Approval run | Vercel Workflow (`src/workflows/approval.ts`) | Holds an order over $1,000 until a human approves with Face ID, denies, or 15 min pass | Place the order after Face ID, through the guard again | Be resumed from outside (only the Face ID route can mark an approval `approving`) |
 | Task run | Vercel Workflow (`src/workflows/atlasTask.ts`) | Waits for Atlas's answer to a task (3 min), then sends it through the guard | Start the approval run for big orders | Accept an answer for a task Atlas didn't claim |
+| **Fraud investigator** | Archil microVM (`agents/fraud/investigate.mjs`) | After another branch has flagged an order: reads history, names a pattern, proposes false positive / fraud / inconclusive | Propose a hold or a customer confirm; call three local tools | Place or release an order, notify the customer, hold Alpaca or MongoDB keys |
 
 ## How a trade task flows
 
@@ -69,3 +70,15 @@ node agents/atlas/atlas.mjs
 Then open the app's **Agent history** tab and press **Rebalance ($50)**, **Buy $1,500 BTC (Face ID)** or **Buy $6,000 (blocked)**. Atlas's terminal shows the task; the card shows what the guard did.
 
 To keep it running after you close the terminal: `nohup node agents/atlas/atlas.mjs > atlas.log 2>&1 &` (then `tail -f atlas.log`).
+
+## Fraud investigator (Archil)
+
+The flag is decided elsewhere. This agent only investigates a case that is already flagged.
+
+`POST /api/fraud/investigate` with header `x-trade-pin` writes the case onto the Archil disk and runs `agents/fraud/investigate.mjs` inside a one-shot microVM. Tools (`get_fact_sheet`, `get_history`, `get_prior_investigations`) are functions in that process. A code policy gate can only tighten the model's proposal. The route returns the JSON and does not place the order.
+
+Run the same script on your machine against a case file (no Archil). With no `GEMINI_API_KEY` it returns `inconclusive`. The model is Gemini 4 Hydrogen (`gemini-4-hydrogen`), which can call tools and return JSON on the free tier:
+
+```bash
+node agents/fraud/investigate.mjs --case path/to/case.json
+```
