@@ -232,7 +232,7 @@ const untilStopped = <T,>(p: Promise<T>, signal: AbortSignal) => new Promise<T>(
   p.then((v) => { signal.removeEventListener("abort", stop); resolve(v); }, (e) => { signal.removeEventListener("abort", stop); reject(e); });
 });
 
-/** Sends the case, waits for the whole answer (often 20 to 60 s; under a second when the disk has this case cached),
+/** Sends the case, waits for the whole answer (40 to 90 s in our runs; under a second when the disk has this case cached),
  *  then lays out what the investigator did as live-view events and returns the verdict. Throws ArchilError when there is none. */
 export async function runArchil(c: CaseFile, emit: Emit, opts: ArchilOptions & { sleep: Sleep; signal: AbortSignal }): Promise<Verdict> {
   const caseId = caseIdFor(c.tx.id, !!opts.fresh);
@@ -244,7 +244,7 @@ export async function runArchil(c: CaseFile, emit: Emit, opts: ArchilOptions & {
     type: "tool_call", id, name: "archil_investigate",
     input: { caseId, order: `${body.transaction.side} ${usd(body.transaction.notional)} ${body.transaction.symbol}`, history: plural(body.history?.length ?? 0, "earlier order"), flag: `${FRAUD_LABEL[c.tx.classification]} ${c.tx.score}/100` },
   });
-  emit({ type: "notice", text: "Sent. Archil writes the case onto its disk, starts a one-shot microVM and runs the investigator there. The answer comes back whole, not step by step: usually in 20 to 60 s." });
+  emit({ type: "notice", text: "Sent. Archil writes the case onto its disk, starts a one-shot microVM and runs the investigator there. The answer comes back whole, not step by step: usually 40 to 90 s." });
   const t0 = Date.now();
   const res = await untilStopped(opts.call(body), opts.signal);
   const took = Date.now() - t0;
