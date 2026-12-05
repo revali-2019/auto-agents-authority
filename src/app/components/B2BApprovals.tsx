@@ -15,7 +15,7 @@ export async function approveB2B(d: Doc): Promise<B2BResult> {
     if (!o.ok) return { ok: false, text: o.reason };
     const response = await startAuthentication({ optionsJSON: o.options });
     const v = await (await fetch("/api/b2b/approve/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId: d.id, flowId: o.flowId, response }) })).json();
-    if (v.ok) return { ok: true, text: `Approved by ${v.approvedBy}. ${d.number} paid ${usd(d.amount)}.`, state: v.state };
+    if (v.ok) return { ok: true, text: `Approved by ${v.approvedBy}. ${d.number} paid ${usd(d.proposedAmount ?? d.amount)}.`, state: v.state };
     return { ok: false, text: v.approvedBy ? `Approved by ${v.approvedBy}, but the guard then blocked it: ${v.reason}` : v.reason ?? "Approval failed", state: v.state };
   } catch (e) {
     const err = e as Error;
@@ -56,14 +56,14 @@ export default function B2BApprovals({ compact = false }: { compact?: boolean })
   return (
     <section className={compact ? "rounded-xl border-2 border-amber p-4" : ""} aria-live="polite">
       <h2 className="font-display text-xl font-extrabold">{compact ? "Payments waiting for Face ID" : "B2B payment approvals (Zhen LLC)"}</h2>
-      {!compact && <p className="mt-1 text-sm text-mute">Vendor payments over $10,000 wait here. Any one registered approver releases one with Face ID; anyone can deny. The payment guard checks it again after approval (bank on file, no duplicate, cash, $50,000 cap). Agents can&apos;t approve: a PIN is not enough.</p>}
+      {!compact && <p className="mt-1 text-sm text-mute">Vendor payments over $10,000 wait here. Any one registered approver releases one with Face ID; anyone can deny. The payment guard checks it again after approval (bank on file, no duplicate, verified amount, cash above the reserve and obligations, $50,000 cap), and a stale recommendation is rejected. Agents can&apos;t approve: a PIN is not enough.</p>}
       {msg && <p className={`pop mt-2 font-semibold ${msg.ok ? "text-green" : "text-magenta"}`}>{msg.text}</p>}
       {waiting.length ? (
         <ul className="mt-3 space-y-3">
           {waiting.map((d) => (
             <li key={d.id} className="rounded-lg border border-rule bg-panel p-3">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <b className="font-display text-lg">Pay {usd(d.amount)} to {name(d.party)}</b>
+                <b className="font-display text-lg">Pay {usd(d.proposedAmount ?? d.amount)} to {name(d.party)}</b>
                 <span className="rounded-full bg-amber px-2 py-0.5 text-xs font-bold text-ink">needs approval</span>
                 <span className="text-sm text-mute">{d.number}{d.ref ? ` · ${d.ref}` : ""}{d.bank ? ` · to ${d.bank}` : ""}</span>
               </div>

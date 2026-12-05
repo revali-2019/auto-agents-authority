@@ -89,6 +89,24 @@ Dotted = planned, not built yet.
 
 ## Payments B2B (Zhen LLC)
 
+### CashPilot treasury integration
+
+This branch ports CashPilot's constrained whole-invoice selection and evidence-linked decisions into the native Next.js B2B engine. There is one sandbox ledger, and the existing Sentinel and Guard retain final authority. The reviewed synthetic POs supply loss estimates and discount terms; these are illustrative, not realized savings or a live LLM evaluation.
+
+```mermaid
+flowchart TD
+  A["AP invoices / POs / receipts"] --> B["Sentinel and evidence checks"]
+  B --> C["CashPilot exact portfolio selection"]
+  D["Cash, reserve and obligations"] --> C
+  C --> E["Guard rechecks evidence and liquidity"]
+  E --> F["Human approval when required"]
+  F --> G["Sandbox ledger"]
+  C --> H["Decision Passport"]
+  G --> H
+```
+
+Reset balances (only in an agreed disposable demo) to load the reviewed PO fixtures. Before running agents, open Treasury Intelligence and compare current cash, $25,000 liquidity stress, and $25,000 plus $4,000 payroll. Scenario previews never change the shared ledger. The exact subset search handles up to 18 eligible invoices; larger cases fail closed and would need CashPilot's original MILP service. The decision passport is an evidence-linked structured event, not the original Python hash-chained audit or authenticated approval system.
+
 The **Payments B2B** tab simulates a company's payables and receivables with simulated money: Zhen LLC in the middle, vendors on the left, clients on the right. Press **Run the agents**: **Sentinel** holds fraud (a "we changed our bank" email, a duplicate invoice, a non-vendor), **Paymaster** pays what is matched and due (and takes a 2% early-pay discount), **Collector** applies incoming payments, disputes a short pay, reminds an overdue client and stops an invoice below the contract price. Over $10,000 waits for **Approve payment**; **+30 days** pays scheduled invoices; **Reset balances** starts over. Agent spec: [`AGENTS.md`](AGENTS.md#payments-b2b-agents-zhen-llc-simulated-money).
 
 **Run the three payment agents on Coder** (each its own process; same workspace and PIN as Atlas):

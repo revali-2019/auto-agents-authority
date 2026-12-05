@@ -1,11 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { advanceDays, approvePayment, checkPayment, runAgents } from "../src/lib/b2b/engine";
 import { seedState, START_CASH } from "../src/lib/b2b/seed";
+import { buildTreasuryPlan } from "../src/lib/b2b/treasury";
 
 const run = () => runAgents(seedState(new Date("2026-12-05T20:00:00Z")));
 const doc = (s: ReturnType<typeof run>, id: string) => s.docs.find((d) => d.id === id)!;
 
 describe("Zhen LLC payment agents", () => {
+  it("CashPilot chooses the most valuable feasible portfolio, not the first invoice", () => {
+    const s = { ...seedState(), cash: 25_000 };
+    const p = buildTreasuryPlan(s);
+    expect(p.selected.map(x => x.id)).toEqual(["INV-A1001"]);
+    expect(p.deferred.map(x => x.id)).toEqual(["INV-B2203"]);
+    expect(p.value).toBe(9000);
+    expect(p.cashAfter).toBe(12600);
+    const payroll = buildTreasuryPlan({ ...s, obligations: 4000 });
+    expect(payroll.selected.map(x => x.id)).toEqual(["INV-B2203"]);
+    expect(payroll.cashAfter).toBeGreaterThanOrEqual(14000);
+    expect(buildTreasuryPlan(s)).toEqual(p); // preview never mutates state
+  });
+  it("records linked evidence and authorization, then rejects a changed liquidity plan", () => {
+    const s = run();
+    expect(s.events.some(e => e.doc === "INV-A1001" && e.passport?.evidence.includes("PO-501"))).toBe(true);
+    const changed = { ...s, cash: 20_000, obligations: 4000 };
+    const r = approvePayment(changed, "INV-A1001", "demo-approver");
+    expect(r.ok).toBe(false);
+    expect(r.state.cash).toBe(changed.cash);
+    expect(r.state.events.at(-1)?.rule).toBe("stale-plan");
+  });
+  it("uses the reviewed PO discount rather than an invoice claim", () => {
+    const s = seedState();
+    doc(s, "INV-B2203").discount = { pct: 99, untilDay: 100 };
+    expect(buildTreasuryPlan(s).selected.find(x => x.id === "INV-B2203")?.amount).toBe(3116.4);
+  });
   it("Paymaster: clean 3-way match over $10k waits for a human", () => {
     expect(doc(run(), "INV-A1001").status).toBe("needs-approval");
   });

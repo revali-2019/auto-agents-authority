@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { checkOrder, GUARD_RULES } from "../src/lib/guard";
+import { checkPayment } from "../src/lib/b2b/engine";
+import { seedState } from "../src/lib/b2b/seed";
 
 const ok = { symbol: "BTC/USD", side: "buy", notional: 25 };
 
 describe("guard", () => {
+  it("B2B approval cannot override protected cash", () => {
+    const s = { ...seedState(), cash: 20_000, obligations: 4_000 };
+    const inv = s.docs.find(d => d.id === "INV-A1001")!;
+    expect(checkPayment(s, inv, 12400, true)).toMatchObject({ ok: false, rule: "protected-cash" });
+  });
+  it("B2B guard independently verifies payment amount", () => {
+    const s = seedState();
+    const inv = s.docs.find(d => d.id === "INV-A1001")!;
+    expect(checkPayment(s, inv, 1, true)).toMatchObject({ ok: false, rule: "unverified-payment" });
+  });
   it("allows a small BTC buy", () => {
     expect(checkOrder(ok)).toEqual({ ok: true, order: { symbol: "BTC/USD", side: "buy", notional: 25 } });
   });

@@ -166,11 +166,13 @@ Tab `/payments` (`Payments.tsx`). **Simulated money** (no bank, no broker): one 
 
 Agents (plain code, `src/lib/b2b/engine.ts`, tests `tests/b2b.test.ts`), run in order Sentinel → Paymaster → Collector:
 - **Sentinel** (fraud watch): holds bank-change emails, invoices paying a non-file bank, non-vendors, no PO, pressure language, duplicates. Only flags and holds.
-- **Paymaster** (AP): 3-way match (PO, delivery, invoice), price within 2% of PO, takes early-pay discounts, pays when due within 7 days, else schedules.
+- **Paymaster** (AP): 3-way match (PO, delivery, invoice), price within 2% of PO, uses reviewed PO terms. CashPilot's deterministic optimizer selects a whole-invoice portfolio maximizing estimated avoidable cost under cash minus reserve and obligations; ties prefer more due invoices. Ineligible invoices are held or scheduled. An independently running Paymaster also runs Sentinel before selecting. `src/lib/b2b/treasury.ts` operates on integer cents and never writes money.
 - **Collector** (AR): checks draft invoices against the contract price, applies payments in, short pay = dispute, overdue = reminder, no remittance = suspense.
-- **Guard** `checkPayment()`: approved vendor, bank on file, no duplicate, positive, ≤ cash, > $10,000 needs a person, > $50,000 never (approval can't override bank, duplicate, cap).
+- **Guard** `checkPayment()`: approved vendor, bank on file, no duplicate, positive, current evidence and exact verified payable amount, cash after payment ≥ reserve + obligations, > $10,000 needs a person, > $50,000 never (approval can't override these checks). Approval re-evaluates the current recommendation and rejects a stale amount or ineligible invoice.
 
-API `GET /api/b2b`, `POST /api/b2b` (PIN) `{action: run | advance | reset | approve, docId?, days?}`.
+**CashPilot Treasury Intelligence** previews current and stressed liquidity without mutating the shared Mongo state. Decision Passports in the existing event log contain evidence document IDs, cash, reserve, obligations, proposed amount, estimated value and decision. They are linked by invoice and event, not cryptographically anchored. Sandbox-only; existing PIN-based B2B approval is not authenticated production identity. Reset disposable demo seed after upgrading to load reviewed PO terms.
+
+API `GET /api/b2b`, `POST /api/b2b` (PIN) `{action: run | advance | reset | deny, agent?, docId?, days?, by?}`. Approving is not here: it needs Face ID (`POST /api/b2b/approve/options`, then `/verify`), and `approvePayment` pays the current recommendation (`proposedAmount`) or rejects a stale one.
 
 ## Versions
 
