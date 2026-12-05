@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 // Every time Atlas was asked: what it proposed, why, and what the guard / approvers did with it.
 type Run = {
-  at: string; ok: boolean; action?: "buy" | "sell" | "hold"; symbol?: string; notional?: number; reason?: string;
+  at: string; ok: boolean; brain?: "rules" | "claude"; action?: "buy" | "sell" | "hold"; symbol?: string; notional?: number; reason?: string;
   outcome: "held" | "allowed" | "blocked" | "needs-approval" | "broker-rejected" | "error";
   rule?: string; detail?: string; avgPrice?: number | null; ms: number;
   snapshot?: { cash: number; equity: number };
@@ -73,6 +73,7 @@ export default function AgentHistory() {
                   <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${OUT[r.outcome].cls}`}>{OUT[r.outcome].label}</span>
                   <span className="tnum text-sm text-mute">{r.avgPrice ? `at ${usd(r.avgPrice)} · ` : ""}{(r.ms / 1000).toFixed(1)} s</span>
                   {r.snapshot && <span className="tnum text-xs text-mute">equity then {usd(r.snapshot.equity)}</span>}
+                  {r.brain && <span className="text-xs text-mute">brain: {r.brain === "claude" ? "Claude" : "built-in rules"}</span>}
                 </div>
               </li>
             ))}

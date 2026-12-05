@@ -210,9 +210,9 @@ export default function TradePanel() {
           <section className="rounded-xl border border-rule p-4">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="font-display text-xl font-extrabold">Atlas, the trading agent</h2>
-              <span className="text-xs text-mute">Claude</span>
+              <span className="text-xs text-mute">built-in rules</span>
             </div>
-            <p className="mt-1 text-sm text-mute">Atlas looks at the account and prices and proposes one trade. It can&apos;t place orders itself: every proposal goes through the same guard.</p>
+            <p className="mt-1 text-sm text-mute">Atlas keeps about $300 in each of BTC and ETH: it tops up whichever is low and takes a little profit when one is up. It proposes one trade at a time and can&apos;t place orders itself: every proposal goes through the same guard.</p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button disabled={agentBusy} onClick={runAgent} className="min-h-12 flex-1 rounded-lg bg-navy px-4 font-bold text-white disabled:opacity-50">{agentBusy ? "Atlas is thinking…" : "Ask Atlas to trade"}</button>
               <label className="flex min-h-11 items-center gap-2 text-sm">

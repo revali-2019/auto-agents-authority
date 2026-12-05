@@ -3,7 +3,8 @@ import { dbConfigured, getDb } from "./db";
 
 export type AgentRunDoc = {
   at: Date;
-  ok: boolean;                       // false = the agent itself failed (no key, API error)
+  ok: boolean;                       // false = the agent itself failed (API error)
+  brain?: "rules" | "claude";
   action?: "buy" | "sell" | "hold"; symbol?: string; notional?: number; reason?: string;
   outcome: "held" | "allowed" | "blocked" | "needs-approval" | "broker-rejected" | "error";
   rule?: string; detail?: string; approvalId?: string; avgPrice?: number | null;

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getAccount, getPositions, getQuotes } from "./alpaca";
 import { ALLOWED_SYMBOLS, APPROVAL_CAP, BROKER_MIN_NOTIONAL, DEFAULT_MAX_NOTIONAL } from "./guard";
 import { recent } from "./ledger";
+import { rulesDecide } from "./rules";
 
 export const AGENT_MODEL = "claude-opus-5-5";
 export const agentConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -37,11 +38,15 @@ export async function snapshot() {
   };
 }
 
-export type Decision = { ok: true; proposal: Proposal; snapshot: Awaited<ReturnType<typeof snapshot>> } | { ok: false; reason: string };
+/** Which brain Atlas uses: built-in rules (default, no key) or Claude (only if ANTHROPIC_API_KEY is set). */
+export type Brain = "rules" | "claude";
+export const brain = (): Brain => (agentConfigured() ? "claude" : "rules");
+
+export type Decision = { ok: true; brain: Brain; proposal: Proposal; snapshot: Awaited<ReturnType<typeof snapshot>> } | { ok: false; reason: string };
 
 export async function decide(): Promise<Decision> {
-  if (!agentConfigured()) return { ok: false, reason: "The agent needs ANTHROPIC_API_KEY set in Vercel." };
   const snap = await snapshot();
+  if (!agentConfigured()) return { ok: true, brain: "rules", proposal: rulesDecide(snap), snapshot: snap };
   const client = new Anthropic();
   try {
     const res = await client.messages.parse({
@@ -53,7 +58,7 @@ export async function decide(): Promise<Decision> {
     });
     if (res.stop_reason === "refusal") return { ok: false, reason: "The model declined to answer." };
     if (!res.parsed_output) return { ok: false, reason: "The model's answer could not be read." };
-    return { ok: true, proposal: res.parsed_output, snapshot: snap };
+    return { ok: true, brain: "claude", proposal: res.parsed_output, snapshot: snap };
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return { ok: false, reason: "The Claude API key was rejected." };
     if (e instanceof Anthropic.RateLimitError) return { ok: false, reason: "Claude API rate limit; try again in a moment." };

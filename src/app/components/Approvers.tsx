@@ -52,6 +52,15 @@ export default function Approvers() {
     setBusy(false);
   };
 
+  const remove = async (r: Row) => {
+    if (!window.confirm(`Remove ${r.name} as an approver?`)) return;
+    let p = pin;
+    try { if (!p) p = localStorage.getItem(PIN_KEY) ?? ""; } catch {}
+    const j = await (await fetch(`/api/approvers/${encodeURIComponent(r.id)}`, { method: "DELETE", headers: { "x-trade-pin": p } })).json().catch(() => ({}));
+    setMsg(j.ok ? { tone: "good", text: `${r.name} removed.` } : { tone: "bad", text: j.reason ?? "Could not remove" });
+    load();
+  };
+
   const copy = async () => { try { if (link) await navigator.clipboard.writeText(link); setMsg({ tone: "good", text: "Link copied. Send it to the approver; it works once, for 24 hours." }); } catch { setMsg({ tone: "bad", text: "Copy failed; select the link and copy it." }); } };
 
   return (
@@ -73,7 +82,8 @@ export default function Approvers() {
             return (
               <li key={i} className={`flex min-h-11 items-center gap-3 rounded-lg border px-3 ${r ? "border-green bg-page" : "border-dashed border-rule"}`}>
                 <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${r ? "bg-green text-white" : "bg-rule text-mute"}`}>{r ? "✓" : i + 1}</span>
-                <span className={r ? "font-semibold" : "text-mute"}>{r ? r.name : "open seat"}</span>
+                <span className={`flex-1 ${r ? "font-semibold" : "text-mute"}`}>{r ? r.name : "open seat"}</span>
+                {r && <button onClick={() => remove(r)} className="min-h-11 px-2 text-sm text-mute underline">Remove</button>}
               </li>
             );
           })}

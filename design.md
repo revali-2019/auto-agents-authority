@@ -33,7 +33,7 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 
 | Piece | File | Notes |
 |---|---|---|
-| Agent (Atlas) | `src/lib/agent.ts` | Claude `claude-opus-5-5`, effort low, structured output (zod). Proposes only; never calls the broker. Needs `ANTHROPIC_API_KEY`. |
+| Agent (Atlas) | `src/lib/agent.ts`, `src/lib/rules.ts` | Default brain = built-in rules (plain code, no AI key): keep ~$300 in each of BTC and ETH, top up the low one by up to $50, take $25 profit when a coin is up > $5, else hold. Claude is used only if `ANTHROPIC_API_KEY` is ever set. Proposes only; never calls the broker. Every run saved in `agent_runs`. |
 | Order path | `src/lib/execute.ts` | guard → Alpaca → ledger; used by people and the agent alike. Ledger marks `actor` and the agent's reason. |
 | Guard | `src/lib/guard.ts` | Pure function `checkOrder()`. No model, no I/O. Tests in `tests/guard.test.ts`. |
 | Alpaca client | `src/lib/alpaca.ts` | Paper host constant. Crypto: market, `gtc`; $10 broker minimum; fee 0.25% taken in kind. |

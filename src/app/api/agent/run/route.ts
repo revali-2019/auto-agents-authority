@@ -18,14 +18,14 @@ export async function POST(req: Request) {
   const p = d.proposal;
   const snapshot = { cash: d.snapshot.cash, equity: d.snapshot.equity, positions: d.snapshot.positions.map((x) => ({ symbol: x.symbol, value: x.value })) };
   if (p.action === "hold") {
-    await logRun({ at: new Date(), ok: true, ...p, outcome: "held", snapshot, ms: Date.now() - t0 }).catch(() => {});
-    return Response.json({ ok: true, proposal: p, decision: "hold" });
+    await logRun({ at: new Date(), ok: true, brain: d.brain, ...p, outcome: "held", snapshot, ms: Date.now() - t0 }).catch(() => {});
+    return Response.json({ ok: true, brain: d.brain, proposal: p, decision: "hold" });
   }
   const r = await executeOrder({ symbol: p.symbol, side: p.action, notional: p.notional, actor: "agent", reason: p.reason });
   const b = r.body as { decision?: string; rule?: string; reason?: string; approvalId?: string; order?: { avgPrice?: number | null } };
   await logRun({
-    at: new Date(), ok: true, ...p, outcome: (b.decision ?? "error") as never, rule: b.rule, detail: b.reason,
+    at: new Date(), ok: true, brain: d.brain, ...p, outcome: (b.decision ?? "error") as never, rule: b.rule, detail: b.reason,
     approvalId: b.approvalId, avgPrice: b.order?.avgPrice ?? null, snapshot, ms: Date.now() - t0,
   }).catch(() => {});
-  return Response.json({ ...r.body, proposal: p }, { status: r.httpStatus });
+  return Response.json({ ...r.body, brain: d.brain, proposal: p }, { status: r.httpStatus });
 }
