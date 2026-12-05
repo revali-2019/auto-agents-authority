@@ -1,6 +1,7 @@
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
 import { claimApproval, finishApproval, getApproval } from "@/lib/approvals";
 import { executeOrder } from "@/lib/execute";
+import { outcome, signal } from "@/lib/approvalRun";
 import { col, ORIGINS, RP_ID, takeFlow, type Approver } from "@/lib/webauthn";
 
 // POST /api/approvals/:id/verify { flowId, response } -> checks the Face ID, then runs the order through the guard again
@@ -24,7 +25,15 @@ export async function POST(req: Request, ctx: RouteContext<"/api/approvals/[id]/
   }
   const a = await claimApproval(id, cred.name);
   if (!a) return Response.json({ ok: false, reason: "already decided or expired" }, { status: 409 });
-  const r = await executeOrder({ ...a.order, actor: a.actor, reason: a.agentReason, approvedBy: cred.name, approvalId: a._id });
+  // Face ID passed and the approval is claimed: resume the paused workflow run, which places the order.
+  if (a.runId && (await signal(id, { decision: "approved", approvedBy: cred.name }))) {
+    const out = await outcome(a.runId);
+    const after = await getApproval(id);
+    if (!out?.body) return Response.json({ ok: true, decision: "approved", runId: a.runId, reason: "approved; the order is running", approvedBy: cred.name, approval: after }, { status: 202 });
+    return Response.json({ ...out.body, runId: a.runId, approvedBy: cred.name, approval: after }, { status: out.body.ok ? 200 : 422 });
+  }
+  // No workflow run (or it already ended): place the order directly, same guard, same once-only id.
+  const r = await executeOrder({ ...a.order, actor: a.actor, reason: a.agentReason, approvedBy: cred.name, approvalId: a._id, clientOrderId: `aaa-appr-${a._id}` });
   await finishApproval(id, r.body.ok ? "executed" : "failed", { decision: r.body.decision, rule: r.body.rule, reason: r.body.reason, order: r.body.order });
   const after = await getApproval(id);
   return Response.json({ ...r.body, approvedBy: cred.name, approval: after }, { status: r.httpStatus });

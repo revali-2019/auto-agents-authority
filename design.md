@@ -2,7 +2,7 @@
 
 Agentic Finance Hack, New York, 2026-12-05. Live: https://ea-auto-agents.vercel.app
 
-Keep this file true. Anyone (person or agent) changing the app reads it first and updates it in the same commit.
+Keep this file true. Anyone (person or agent) changing the app reads it first and updates it in the same commit. The flow diagrams in `README.md` (Mermaid) are part of this: change the flow, change the diagram in the same commit.
 
 ## What it is
 
@@ -10,6 +10,7 @@ Agents that act on money by themselves, inside limits enforced in code. The mode
 
 - **Core (kept): trust score.** An agent's authority (its order cap) widens with a clean record and narrows fast after a bad action. *Not built yet; next slice.*
 - **Second use case (forming): fraud agent.** Watches messages and proposed actions for fraud signs. It may only add caution (flag, hold, cut trust), never approve or loosen. *First slice built: the Transactions page scores past orders (see "Fraud check"); it only shows a verdict, it does not block or release anything. Second slice (prototype): an investigation agent can be launched on a flagged transaction to confirm fraud or find a false positive (see "Fraud investigation agent"); it only reads, and its verdict is advice.*
+- **Fraud investigator (Archil).** Another branch decides the flag. `POST /api/fraud/investigate` sends that case to an Archil microVM (`agents/fraud/investigate.mjs`). The model proposes; `policyGate` can only tighten it to a hold. It never places or releases an order.
 
 Paper money only: Alpaca paper, BTC/USD and ETH/USD. The trading host is a constant in code (`src/lib/alpaca.ts`); no setting can point it at a live account.
 
@@ -60,6 +61,11 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 | `POST /api/investigate {id}` | investigates one flagged transaction and streams the run as NDJSON, one event per line (see "Fraud investigation agent"). 400 bad id, 401 trade PIN missing or wrong (Claude mode only), 404 unknown id, 409 not flagged, 503 no database for a real row. Stops when the client disconnects. `maxDuration` 300 s. |
 | `POST /api/agent/run` | Atlas proposes one action; buy/sell goes through `executeOrder` (PIN) |
 | `POST /api/baseline` | reset starting balance to now (PIN) |
+| `GET /api/approvals/:id` | one approval + its workflow run status |
+| `GET/POST /api/atlas/tasks` | list tasks / (PIN) give Atlas on Coder a task; starts workflow `atlasTask` (waits 3 min for an answer) |
+| `GET /api/atlas/next` | (PIN) Atlas on Coder claims the oldest open task |
+| `POST /api/atlas/tasks/:id/answer` | (PIN) Atlas's proposal; resumes the run; guard decides (`client_order_id = aaa-task-<id>`) |
+| `POST /api/fraud/investigate` | (PIN) flagged case → Archil exec of `agents/fraud/investigate.mjs` → decision, friction, fact sheet, tool calls, trace. Does not place the order |
 
 ### Guard rules (today)
 
@@ -109,7 +115,7 @@ For a transaction flagged **Possible** or **Likely fraud**, the modal offers **I
 
 ## Face ID approvals
 
-- Over $1,000 (up to $5,000): `executeOrder` queues it in MongoDB `approvals` (expires in 15 min) and returns 202 `needs-approval`.
+- Over $1,000 (up to $5,000): `executeOrder` queues it in MongoDB `approvals` (expires in 15 min) and returns 202 `needs-approval`. The route then starts a **Vercel Workflow run** (`src/workflows/approval.ts`, run id saved on the approval) that **pauses on a hook** until approve / deny / 15 min. On approve, the run's step (`src/lib/approvalSteps.ts`) places the order through the guard again. The step only acts if MongoDB says `approving` (only the Face ID verify route sets that), claims `execClaimed` once, and uses Alpaca `client_order_id = aaa-appr-<approvalId>`, so retries and forged hook resumes can't place a second order. If the run is missing, verify falls back to placing the order directly. `GET /api/approvals/:id` shows the approval and its run status (agents poll it).
 - Approvers: max 4, stored in MongoDB `approvers` (credential id, public key, counter). They join with a one-time invite link (`/approve?invite=...`, made with the PIN on the Approvals tab, valid 24 h) and register Face ID on their own phone; the invite also shows as a QR to scan. RP ID `ea-auto-agents.vercel.app` (env `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` for local dev).
 - Approve: `/api/approvals/:id/options` gives a challenge stored one-shot in `webauthn_flows` (5 min); Face ID; `/verify` checks signature + counter; atomic `pending -> approving` (no double execution); the order runs through the **guard again** with `approved: true` (holdings, cap, symbol still checked); Alpaca; ledger with `approvedBy`.
 - Deny needs no Face ID (it only adds caution). Atlas can propose a big order but can never approve one.
@@ -125,6 +131,8 @@ Trading tab. **Desktop (≥1024 px):** navy band across the top; below it two co
 3. **Place a paper order** — asset toggle, amount with presets ($150 preset is there on purpose to show a block), PIN, Buy / Sell.
 3b. **Atlas, the trading agent** — "Ask Atlas to trade" and an "every 60 s" switch (runs only while the page is open). Shows Atlas's action, its reason in quotes, and what the guard did. Agent orders light the same five stations.
 3c. **Positions**.
+
+Agent history tab also has **Atlas on Coder** (`AtlasCoder.tsx`): PIN, Rebalance ($50) / Buy $1,500 BTC (Face ID) / Buy $6,000 (blocked), and the last 10 tasks with status, Atlas's proposal and reason, the guard's decision, and the workflow run id. Atlas itself: `agents/atlas/atlas.mjs`, see `agents/README.md`.
 4. **Order log**: newest first, refreshes every 5 s; each row has a decision chip and five dots (the same stations); tap for the step list.
 
 ### Look
@@ -145,10 +153,10 @@ Cache Components is on. Don't use `export const dynamic`; call `await connection
 
 ## Environment
 
-`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`, `ANTHROPIC_API_KEY` (Atlas and the investigation agent; without it both run their plain-code versions). Set in Vercel; locally in `.env.local` (never committed; the repo is public).
+`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`, `ANTHROPIC_API_KEY` (Atlas and the investigation agent; without it both run their plain-code versions), `GEMINI_API_KEY` (required for the fraud investigator; default model `gemini-4-hydrogen`), `ARCHIL_API_KEY` / `ARCHIL_REGION` / `ARCHIL_DISK` (disk id `dsk-` + 16 hex; unset = Archil steps skipped), `FRAUD_MODEL` (optional). Set in Vercel; locally in `.env.local` (never committed; the repo is public).
 
 ## Next
 
 1. Trust score: 0–100, start 20, tiers set `maxNotional`; +2 clean, −10 blocked; stored in MongoDB; shown in the band.
 2. (done) Agent: Atlas proposes through the same order path. Next: give Atlas its own trust score.
-3. Fraud agent: (prototype) the investigation agent on flagged transactions. Next: the team's real workflows as recipes (e.g. one for denied approvals, one for probing runs), past investigations shown in the modal, and acting on a verdict (only ever adding caution). Later: read messages/proposals before they run.
+3. Fraud agent: (prototype) the investigation agent on flagged transactions. Next: the team's real workflows as recipes (e.g. one for denied approvals, one for probing runs), past investigations shown in the modal, and acting on a verdict (only ever adding caution). Later: read messages/proposals before they run. The fraud investigator runs on Archil for a case another branch has already flagged. Wiring that flag into this route is the other branch's work.

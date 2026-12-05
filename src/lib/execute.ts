@@ -9,14 +9,14 @@ import { record, type Step } from "./ledger";
 
 export type Actor = "human" | "agent";
 export type ExecResult = { httpStatus: number; body: Record<string, unknown> };
-type Req = { symbol: unknown; side: unknown; notional: unknown; actor: Actor; reason?: string; approvedBy?: string; approvalId?: string };
+type Req = { symbol: unknown; side: unknown; notional: unknown; actor: Actor; reason?: string; approvedBy?: string; approvalId?: string; clientOrderId?: string; agentName?: string };
 
 export async function executeOrder(req: Req): Promise<ExecResult> {
   const at = new Date();
-  const who = req.actor === "agent" ? "Atlas (agent)" : "person";
+  const who = req.actor === "agent" ? (req.agentName ?? "Atlas (agent)") : "person";
   const steps: Step[] = [{ at, step: "request", ok: true, note: `${who}: ${req.side} $${req.notional} of ${req.symbol}` }];
   const step = (s: Step["step"], ok: boolean, note: string, wait?: boolean) => steps.push({ at: new Date(), step: s, ok, note, ...(wait ? { wait } : {}) });
-  const base = { at, symbol: req.symbol, side: req.side, notional: req.notional, actor: req.actor, agentReason: req.reason, approvalId: req.approvalId, approvedBy: req.approvedBy };
+  const base = { at, symbol: req.symbol, side: req.side, notional: req.notional, actor: req.actor, agentName: req.agentName, agentReason: req.reason, approvalId: req.approvalId, approvedBy: req.approvedBy };
 
   // For a sell, the guard needs to know how much is held (crypto can't be shorted).
   let heldValue: number | undefined;
@@ -49,7 +49,7 @@ export async function executeOrder(req: Req): Promise<ExecResult> {
   step("guard", true, "passed: allowed symbol, size within limits, not a short");
   step("approval", true, req.approvedBy ? `approved by ${req.approvedBy} with Face ID` : `not needed (up to $${DEFAULT_MAX_NOTIONAL} is automatic)`);
 
-  const clientOrderId = `aaa-${randomUUID()}`;
+  const clientOrderId = req.clientOrderId ?? `aaa-${randomUUID()}`;
   try {
     let o = await placeNotionalOrder({ ...d.order, clientOrderId });
     step("broker", true, `sent to Alpaca paper (order ${o.id.slice(0, 8)})`);

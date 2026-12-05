@@ -10,6 +10,8 @@ export type Approval = {
   _id: string; order: CleanOrder; actor: "human" | "agent"; agentReason?: string;
   status: ApprovalStatus; createdAt: Date; expiresAt: Date;
   approvedBy?: string; deniedBy?: string; decidedAt?: Date; result?: Record<string, unknown>;
+  runId?: string;          // Vercel Workflow run that waits for the decision
+  execClaimed?: boolean;   // set once, so a retried step never places the order twice
 };
 
 export async function createApproval(order: CleanOrder, actor: "human" | "agent", agentReason?: string): Promise<Approval> {

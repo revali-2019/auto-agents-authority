@@ -11,7 +11,7 @@ export type LedgerEntry = {
   rule?: string; reason?: string;
   clientOrderId?: string; alpacaOrderId?: string; status?: string;
   filledQty?: number; avgPrice?: number | null;
-  actor?: "human" | "agent"; agentReason?: string; approvalId?: string; approvedBy?: string;
+  actor?: "human" | "agent"; agentName?: string; agentReason?: string; approvalId?: string; approvedBy?: string;
   steps: Step[];
 };
 
