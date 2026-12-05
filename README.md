@@ -85,6 +85,48 @@ flowchart LR
 
 Dotted = planned, not built yet.
 
+## Run Atlas (the trading agent) on Coder
+
+Atlas runs in a Coder workspace and places our trades. It holds no broker or database keys: it claims a trade task from the app, proposes one order, and a Vercel Workflow run sends that through the guard (Face ID over $1,000). Details and the step-by-step diagram: [`agents/README.md`](agents/README.md).
+
+**1. Open the workspace.** Go to https://coder.c1.workshop.cdr.dev, open **Workspaces**, then **IsItMe** (start it if it is stopped), then **Terminal** (or VS Code, then Terminal).
+
+**2. Start Atlas** (Node 18+, no packages needed):
+
+```bash
+git clone -b transactions https://github.com/revali-2019/auto-agents-authority
+cd auto-agents-authority
+export APP_URL=https://ea-auto-agents.vercel.app
+read -s -p "Trade PIN: " TRADE_PIN; export TRADE_PIN; echo
+node agents/atlas/atlas.mjs
+```
+
+It prints `Atlas on Coder -> https://ea-auto-agents.vercel.app. Waiting for trade tasks every 3s.`
+
+To keep it running after the terminal closes:
+
+```bash
+nohup node agents/atlas/atlas.mjs > atlas.log 2>&1 &
+tail -f atlas.log
+```
+
+**3. Give Atlas a task.** In the app, open the **Agent history** tab. On the **Atlas on Coder** card, enter the PIN once, then press one of:
+
+| Button | What you should see |
+|---|---|
+| Rebalance ($50) | Atlas buys $50 of the lower of BTC and ETH, so the guard allows it and it fills |
+| Buy $1,500 BTC (Face ID) | Needs approval: approve on the **Approvals** tab with Face ID, and the workflow places it |
+| Buy $6,000 (blocked) | Blocked by `hard-cap`, and logged |
+
+**4. Watch it.**
+- **Coder terminal:** `task … claimed`, then `proposing: …`, then `sent; workflow run wrun_… takes it through the guard`.
+- **App card:** status goes from *waiting for Atlas on Coder* to *Atlas is deciding*, *guard is deciding*, then the decision.
+- **Vercel:** the project's **Workflows** page shows each run, with its pause and resume.
+
+Stop Atlas with Ctrl-C (or `pkill -f atlas.mjs`).
+
+**Optional: let Coder's AI start it.** In Coder **Agents** (the chat), ask: *"In my workspace IsItMe, in ~/auto-agents-authority, start `node agents/atlas/atlas.mjs` in the background with nohup, logging to atlas.log, then show me the last lines of atlas.log."* Set `TRADE_PIN` in the workspace first; don't type the PIN into the chat.
+
 ## Run locally
 
 ```bash
