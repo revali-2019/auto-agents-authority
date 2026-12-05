@@ -107,6 +107,8 @@ Rules: figures use tabular numbers; buttons ≥ 44 px; one motion (stations ligh
 
 Tab `/payments` (`Payments.tsx`). **Simulated money** (no bank, no broker): one MongoDB document `b2b/_id:"state"` (`src/lib/b2b/store.ts`); **Reset balances** reseeds from `src/lib/b2b/seed.ts` ($250,000 and 13 scenarios). Layout: Accounts payable (vendors: POs, deliveries, invoices, bank-change emails) | **Zhen LLC** (cash, day, Run the agents, +30 days, Reset, agent cards) | Accounts receivable (clients: contracts, invoices, payments in); agent log below.
 
+**All transactions** (`Transactions.tsx`), below the columns: every invoice, payment in/out and bank change, coloured by stage — Needs you (amber: needs-approval), Stuck (magenta: held, blocked, flagged, short-paid, unapplied), In progress (navy: scheduled, waiting, reminded), Received (grey: received, open, draft), Closed (green: paid, applied, sent). Stage totals, a Needs attention callout (with Approve), and rows changed since the last 5 s refresh outlined with was → now.
+
 Agents (plain code, `src/lib/b2b/engine.ts`, tests `tests/b2b.test.ts`), run in order Sentinel → Paymaster → Collector:
 - **Sentinel** (fraud watch): holds bank-change emails, invoices paying a non-file bank, non-vendors, no PO, pressure language, duplicates. Only flags and holds.
 - **Paymaster** (AP): 3-way match (PO, delivery, invoice), price within 2% of PO, takes early-pay discounts, pays when due within 7 days, else schedules.

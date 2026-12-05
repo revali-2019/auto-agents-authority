@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Transactions from "./Transactions";
 import type { B2BState, Doc, Event, Party } from "@/lib/b2b/types";
 
 const PIN_KEY = "aaa-trade-pin";
@@ -64,10 +65,19 @@ export default function Payments() {
   const [pin, setPin] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [changed, setChanged] = useState<Record<string, string>>({});
+  const prev = useRef<{ resetAt: string; status: Map<string, string> } | null>(null);
+  // Save new state and note which documents changed status since the last one ("" = new document). A reset starts fresh.
+  const take = (next: B2BState) => {
+    const before = prev.current, diff: Record<string, string> = {};
+    if (before && before.resetAt === next.resetAt) for (const d of next.docs) { const w = before.status.get(d.id); if (w !== d.status) diff[d.id] = w ?? ""; }
+    prev.current = { resetAt: next.resetAt, status: new Map(next.docs.map((d) => [d.id, d.status])) };
+    setChanged(diff); setS(next);
+  };
 
   useEffect(() => {
     let live = true;
-    const tick = () => fetch("/api/b2b", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (live && j.state) setS(j.state); }).catch(() => {});
+    const tick = () => fetch("/api/b2b", { cache: "no-store" }).then((r) => r.json()).then((j) => { if (live && j.state) take(j.state); }).catch(() => {});
     tick();
     const id = setInterval(tick, 5000);
     return () => { live = false; clearInterval(id); };
@@ -79,7 +89,7 @@ export default function Payments() {
     try { if (p) localStorage.setItem(PIN_KEY, p); else p = localStorage.getItem(PIN_KEY) ?? ""; } catch {}
     const j = await fetch("/api/b2b", { method: "POST", headers: { "content-type": "application/json", "x-trade-pin": p }, body: JSON.stringify(body) })
       .then((r) => r.json()).catch(() => ({ ok: false, reason: "network error" }));
-    if (j.state) setS(j.state);
+    if (j.state) take(j.state);
     setMsg(j.ok ? `${label}${j.note ? `: ${j.note}` : ""}` : j.reason ?? "failed");
     setBusy(false);
   };
@@ -131,6 +141,8 @@ export default function Payments() {
 
         <Column title="Accounts receivable →" sub="Clients who pay us: contracts, invoices, incoming payments" parties={ar} docs={s.docs.filter((d) => d.side === "AR")} onApprove={approve} />
       </div>
+
+      <Transactions s={s} changed={changed} onApprove={approve} />
 
       <section className="rounded-xl border border-rule p-4">
         <h2 className="font-display text-xl font-extrabold">What the agents did</h2>

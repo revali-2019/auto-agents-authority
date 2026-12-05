@@ -5,6 +5,16 @@ export type Release = { version: string; date: string; title: string; summary: s
 
 export const RELEASES: Release[] = [
   {
+    version: "0.9.1", date: "2026-12-05",
+    title: "Payments B2B: all transactions in one colour-coded table",
+    summary: "Every invoice and payment of Zhen LLC in one table, coloured by stage: Needs you (amber), Stuck (magenta), In progress (navy), Received (grey), Closed (green). A callout lists what needs attention with the reason, and rows that changed since the last refresh are outlined with was → now.",
+    changes: [
+      "Stage totals: count and dollars for each colour",
+      "Needs attention callout with Approve button for payments over $10,000",
+      "Each row: direction (we pay / we collect), party, amount, due day (late in red), status, last agent action and rule",
+    ],
+  },
+  {
     version: "0.9.0", date: "2026-12-05",
     title: "Payments B2B: Zhen LLC with three payment agents",
     summary: "A new tab simulates a company's payables and receivables. Zhen LLC sits in the middle, vendors on the left, clients on the right. Paymaster decides when to pay, Collector decides how to receive, Sentinel holds anything that looks like fraud. A plain-code guard has the final word on every payment out. Simulated money; Reset brings it back to the start.",
