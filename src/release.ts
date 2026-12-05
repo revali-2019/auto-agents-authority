@@ -5,6 +5,40 @@ export type Release = { version: string; date: string; title: string; summary: s
 
 export const RELEASES: Release[] = [
   {
+    version: "0.10.0", date: "2026-12-05",
+    title: "Home page, Face ID for B2B payments, more trading agents on Coder",
+    summary: "A landing page shows the use cases, everything waiting for a person, and every agent running on Coder. B2B payments over $10,000 now need Face ID, the same as big trades (a PIN can no longer approve, because agents hold the PIN). Three new trading agents run on Coder: Scout, Trimmer and RedTeam.",
+    changes: [
+      "Home (/): flow, use-case cards, approvals for trades and payments, live Coder agents. Trading moved to /trading",
+      "B2B approve with Face ID on Payments B2B, Approvals and Home; Deny without Face ID",
+      "Agents running on Coder panel: live/offline, workspace, host, last action",
+      "Scout (momentum), Trimmer (concentration risk), RedTeam (attacks the guard; all attacks unit-tested as blocked)",
+      "Each Coder agent: at most one order per 30 s; same guard and Face ID limits as people",
+    ],
+  },
+  {
+    version: "0.9.1", date: "2026-12-05",
+    title: "Payments B2B: all transactions in one colour-coded table",
+    summary: "Every invoice and payment of Zhen LLC in one table, coloured by stage: Needs you (amber), Stuck (magenta), In progress (navy), Received (grey), Closed (green). A callout lists what needs attention with the reason, and rows that changed since the last refresh are outlined with was → now.",
+    changes: [
+      "Stage totals: count and dollars for each colour",
+      "Needs attention callout with Approve button for payments over $10,000",
+      "Each row: direction (we pay / we collect), party, amount, due day (late in red), status, last agent action and rule",
+    ],
+  },
+  {
+    version: "0.9.0", date: "2026-12-05",
+    title: "Payments B2B: Zhen LLC with three payment agents",
+    summary: "A new tab simulates a company's payables and receivables. Zhen LLC sits in the middle, vendors on the left, clients on the right. Paymaster decides when to pay, Collector decides how to receive, Sentinel holds anything that looks like fraud. A plain-code guard has the final word on every payment out. Simulated money; Reset brings it back to the start.",
+    changes: [
+      "13 scenarios: 3-way match, duplicate invoice, 2/10 early-pay discount, price above PO, 'we changed our bank' fraud, missing delivery, pay on due date, non-vendor invoice, full pay, short pay, overdue reminder, invoice below contract price, cash with no remittance",
+      "Guard: approved vendor, bank on file, no duplicates, cash available, over $10,000 needs a person, over $50,000 never (approval can't override it)",
+      "Run the agents, +30 days, Reset balances, Approve payment",
+      "12 new unit tests",
+      "The three agents can run on Coder, each as its own process (agents/zhen/zhen.sh); saves are conflict-safe",
+    ],
+  },
+  {
     version: "0.8.1", date: "2026-12-05",
     title: "Version number, What's new, and Atlas's rules written down",
     summary: "The top bar shows the version and the code it was built from; this page says what each deploy changed.",

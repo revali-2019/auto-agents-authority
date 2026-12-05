@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import QR, { downloadQR } from "./QR";
 
 const PAGES = [
-  { path: "/", label: "Trading" },
+  { path: "/", label: "Home" },
+  { path: "/trading", label: "Trading" },
+  { path: "/payments", label: "Payments B2B" },
   { path: "/approve", label: "Approvals" },
   { path: "/agents", label: "Agent history" },
   { path: "/transactions", label: "Transactions" },

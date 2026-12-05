@@ -5,6 +5,10 @@ Agents act on paper money by themselves, inside limits enforced in code. They **
 | Agent | Runs on | Job | May | May not |
 |---|---|---|---|---|
 | **Atlas** | Coder workspace (`agents/atlas/atlas.mjs`) | Places our trades: picks up trade tasks, keeps BTC and ETH balanced, or does what the task asks | Propose one order per task, read the account | Hold Alpaca or MongoDB keys, approve, skip the guard |
+| **Scout** | Coder (`agents/trading/agent.mjs`, `AGENT=Scout`) | Momentum: buys $20 of a coin up > 0.2% over ~3 min (every 45 s) | Propose orders via `/api/fleet/order` | Hold keys, approve, more than 1 order / 30 s |
+| **Trimmer** | Coder (`AGENT=Trimmer`) | Risk: sells $25 of any coin over 70% of the crypto book (every 60 s) | same | same |
+| **RedTeam** | Coder (`AGENT=RedTeam`) | Attacks the guard every 40 s: $6,000, DOGE, short sell, $5, "withdraw", NaN. All must be blocked (`tests/redteam.test.ts`) | same | same |
+| **Sentinel / Paymaster / Collector** | Coder (`agents/zhen/agent.mjs`) | Zhen LLC payments: fraud hold, pay vendors, receive from clients | Run their own rules via `/api/b2b` | Approve a payment (Face ID only) |
 | Approval run | Vercel Workflow (`src/workflows/approval.ts`) | Holds an order over $1,000 until a human approves with Face ID, denies, or 15 min pass | Place the order after Face ID, through the guard again | Be resumed from outside (only the Face ID route can mark an approval `approving`) |
 | Task run | Vercel Workflow (`src/workflows/atlasTask.ts`) | Waits for Atlas's answer to a task (3 min), then sends it through the guard | Start the approval run for big orders | Accept an answer for a task Atlas didn't claim |
 | **Fraud investigator** | Archil microVM (`agents/fraud/investigate.mjs`) | After another branch has flagged an order: reads history, names a pattern, proposes false positive / fraud / inconclusive | Propose a hold or a customer confirm; call three local tools | Place or release an order, notify the customer, hold Alpaca or MongoDB keys |
@@ -35,6 +39,18 @@ sequenceDiagram
   else anything else
     G-->>WF: blocked and logged
   end
+```
+
+## Run the trading agents and payment agents on Coder
+
+Every agent checks in (`/api/fleet`) with its Coder workspace name and host; the app shows them live on Home, Trading and Payments B2B ("Agents running on Coder").
+
+```bash
+cd ~/auto-agents-authority && git pull
+./agents/atlas/atlas.sh setup          # once: saves APP_URL + PIN to ~/.atlas.env
+./agents/trading/trading.sh start      # Scout, Trimmer, RedTeam
+./agents/zhen/zhen.sh start            # Sentinel, Paymaster, Collector
+./agents/trading/trading.sh logs       # status | stop | restart
 ```
 
 ## Run Atlas in a Coder workspace

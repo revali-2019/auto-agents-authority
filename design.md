@@ -124,9 +124,16 @@ For a transaction flagged **Possible** or **Likely fraud**, the modal offers **I
 - Approve: `/api/approvals/:id/options` gives a challenge stored one-shot in `webauthn_flows` (5 min); Face ID; `/verify` checks signature + counter; atomic `pending -> approving` (no double execution); the order runs through the **guard again** with `approved: true` (holdings, cap, symbol still checked); Alpaca; ledger with `approvedBy`.
 - Deny needs no Face ID (it only adds caution). Atlas can propose a big order but can never approve one.
 
+## Home, approvals for both desks, agents on Coder (v0.10.0)
+
+- `/` is the landing page (`src/app/page.tsx`): the flow (agent proposes → guard → Face ID → broker/payment → logged), one card per use case (Trading `/trading`, Payments B2B, Approvals, Agent history), everything waiting for a person (trades and B2B payments), and **Agents running on Coder**.
+- **B2B payment approvals use Face ID** like trades: `POST /api/b2b/approve/options {docId}` then `/verify` (same approvers, one-shot challenge with ref `b2b:<docId>`); `approvePayment` re-runs the payment guard; the save is rev-conditional so it can't pay twice. `POST /api/b2b/deny` needs no Face ID (adds caution only). The PIN API no longer has `approve`: a PIN is something an agent holds. Shown on Approvals, Home, and the top of Payments B2B (`B2BApprovals.tsx`).
+- **Fleet** (`src/lib/fleet.ts`, MongoDB `agent_fleet`): agents send `x-agent`, `x-agent-runtime` (`coder` when `CODER` is set), `x-agent-workspace` (`CODER_WORKSPACE_NAME`), `x-agent-host`. `GET /api/fleet` lists them; `CoderFleet.tsx` shows live (seen < 90 s) / offline, workspace, last action. `POST /api/fleet/order` (PIN): a trading agent proposes one order → `executeOrder` (same guard, Face ID over $1,000), at most one order per agent per 30 s (atomic slot).
+- Trading agents on Coder (`agents/trading/`): Scout (momentum), Trimmer (concentration), RedTeam (attacks the guard; all attacks unit-tested as blocked). Plus Atlas (tasks) and the three Zhen agents.
+
 ## Screen
 
-Four tabs in the navy band, plus **Open on phone** (a QR of the current page with Download PNG and Full screen, `src/app/components/QR.tsx`). **`/qr`** is a big QR for the projector or a slide: pick Trading / Approvals / Agent history / Transactions, Download PNG (1024 px), Copy link (`src/app/components/QRPage.tsx`). Tabs: **Trading** (`/`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts), **Transactions** (`/transactions`, `src/app/components/Transactions.tsx`: four count tiles that double as filters (All / No fraud / Possible fraud / Likely fraud), the amount in flagged transactions, a **sample-data bar** with a "Show sample data" switch (on by default, so the screen opens with 45 rows even before there are real orders; sample rows carry a "Sample" tag), and a table: time, who, order, outcome, fraud check chip with a score bar, the signals behind the verdict, and **View checks** which opens the modal described under "Fraud check"; for a flagged row the modal also has **Investigate with AI agent**, after which it has two tabs, *Checks* and *AI investigation* (with the run's status), see "Fraud investigation agent"; refreshes every 5 s; collapsible "How the verdict is decided"). The table scrolls sideways on a phone; the modal fits a phone and scrolls inside.
+Six tabs in the navy band, plus **Open on phone** (a QR of the current page with Download PNG and Full screen, `src/app/components/QR.tsx`). **`/qr`** is a big QR for the projector or a slide: pick Home / Trading / Payments B2B / Approvals / Agent history / Transactions, Download PNG (1024 px), Copy link (`src/app/components/QRPage.tsx`). Tabs: **Home** (`/`, see above), **Trading** (`/trading`), **Payments B2B** (`/payments`, `Payments.tsx`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts), **Transactions** (`/transactions`, `src/app/components/TransactionHistory.tsx`: four count tiles that double as filters (All / No fraud / Possible fraud / Likely fraud), the amount in flagged transactions, a **sample-data bar** with a "Show sample data" switch (on by default, so the screen opens with 45 rows even before there are real orders; sample rows carry a "Sample" tag), and a table: time, who, order, outcome, fraud check chip with a score bar, the signals behind the verdict, and **View checks** which opens the modal described under "Fraud check"; for a flagged row the modal also has **Investigate with AI agent**, after which it has two tabs, *Checks* and *AI investigation* (with the run's status), see "Fraud investigation agent"; refreshes every 5 s; collapsible "How the verdict is decided"). The table scrolls sideways on a phone; the modal fits a phone and scrolls inside.
 
 Trading tab. **Desktop (≥1024 px):** navy band across the top; below it two columns: left (400 px, sticky) = order form + Atlas card; right = order path, positions, order log. **Phone:** one column in the same order. Installable as a desktop app (Chrome/Edge "Install app"; `src/app/manifest.ts`).
 
@@ -150,6 +157,20 @@ Agent history tab also has **Atlas on Coder** (`AtlasCoder.tsx`): PIN, Rebalance
 | Fonts | Red Hat Display 700/800 (headings, figures) · Red Hat Text (body) | via `next/font/google` |
 
 Rules: figures use tabular numbers; buttons ≥ 44 px; one motion (stations lighting up), off under reduced motion; dark mode follows the system.
+
+## Payments B2B (Zhen LLC)
+
+Tab `/payments` (`Payments.tsx`). **Simulated money** (no bank, no broker): one MongoDB document `b2b/_id:"state"` (`src/lib/b2b/store.ts`); **Reset balances** reseeds from `src/lib/b2b/seed.ts` ($250,000 and 13 scenarios). Layout: Accounts payable (vendors: POs, deliveries, invoices, bank-change emails) | **Zhen LLC** (cash, day, Run the agents, +30 days, Reset, agent cards) | Accounts receivable (clients: contracts, invoices, payments in); agent log below.
+
+**All transactions** (`Transactions.tsx`), below the columns: every invoice, payment in/out and bank change, coloured by stage — Needs you (amber: needs-approval), Stuck (magenta: held, blocked, flagged, short-paid, unapplied), In progress (navy: scheduled, waiting, reminded), Received (grey: received, open, draft), Closed (green: paid, applied, sent). Stage totals, a Needs attention callout (with Approve), and rows changed since the last 5 s refresh outlined with was → now.
+
+Agents (plain code, `src/lib/b2b/engine.ts`, tests `tests/b2b.test.ts`), run in order Sentinel → Paymaster → Collector:
+- **Sentinel** (fraud watch): holds bank-change emails, invoices paying a non-file bank, non-vendors, no PO, pressure language, duplicates. Only flags and holds.
+- **Paymaster** (AP): 3-way match (PO, delivery, invoice), price within 2% of PO, takes early-pay discounts, pays when due within 7 days, else schedules.
+- **Collector** (AR): checks draft invoices against the contract price, applies payments in, short pay = dispute, overdue = reminder, no remittance = suspense.
+- **Guard** `checkPayment()`: approved vendor, bank on file, no duplicate, positive, ≤ cash, > $10,000 needs a person, > $50,000 never (approval can't override bank, duplicate, cap).
+
+API `GET /api/b2b`, `POST /api/b2b` (PIN) `{action: run | advance | reset | approve, docId?, days?}`.
 
 ## Versions
 

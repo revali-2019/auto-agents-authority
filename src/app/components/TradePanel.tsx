@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Nav from "./Nav";
 import Approvals from "./Approvals";
+import CoderFleet from "./CoderFleet";
 import VersionTag from "./VersionTag";
 
 // One screen: starting vs current balance, a trade form, the path of the last order
@@ -12,7 +13,7 @@ type Baseline = { equity: number; cash: number; at: string | null };
 type Acct = { ok: boolean; reason?: string; cash: number; equity: number; dayPL: number; baseline: Baseline; positions: Pos[] };
 type StepName = "request" | "guard" | "approval" | "broker" | "fill" | "logged";
 type Step = { at: string; step: StepName; ok: boolean; note: string; wait?: boolean };
-type Entry = { at: string; symbol: string; side: string; notional: number; decision: string; rule?: string; reason?: string; status?: string; avgPrice?: number | null; steps?: Step[]; actor?: "human" | "agent"; agentReason?: string };
+type Entry = { at: string; symbol: string; side: string; notional: number; decision: string; rule?: string; reason?: string; status?: string; avgPrice?: number | null; steps?: Step[]; actor?: "human" | "agent"; agentReason?: string; agentName?: string };
 type Proposal = { action: "buy" | "sell" | "hold"; symbol: string; notional: number; reason: string };
 type AgentRun = { at: string; proposal?: Proposal; outcome: string; tone: "good" | "bad" | "idle" };
 
@@ -239,6 +240,7 @@ export default function TradePanel() {
 
         <div className="min-w-0 space-y-8">
           <Approvals compact onResult={(steps, title) => { if (steps) play(steps as Step[], title); load(); }} />
+          <CoderFleet desk="trading" title="Trading agents on Coder" />
           {/* The path of the last order */}
           <section aria-live="polite">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -280,7 +282,7 @@ export default function TradePanel() {
                     <button onClick={() => setOpen(open === i ? null : i)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 py-2 text-left text-sm">
                       <span className="tnum whitespace-nowrap text-mute">{time(e.at)}</span>
                       <Chip decision={e.decision} />
-                    {e.actor === "agent" && <span className="rounded-full border border-navy px-2 py-0.5 text-xs font-bold text-navy dark:border-navy-ink dark:text-navy-ink">Atlas</span>}
+                    {e.actor === "agent" && <span className="rounded-full border border-navy px-2 py-0.5 text-xs font-bold text-navy dark:border-navy-ink dark:text-navy-ink">{e.agentName ?? "Atlas"}</span>}
                       <span className="font-semibold">{String(e.side)} ${String(e.notional)} {String(e.symbol)}</span>
                       <span className="text-mute">{e.rule ? `rule ${e.rule}` : e.avgPrice ? `at ${usd(e.avgPrice)}` : e.status ?? ""}</span>
                       <Dots steps={e.steps} />
