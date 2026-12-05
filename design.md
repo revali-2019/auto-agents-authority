@@ -74,7 +74,7 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 
 ## Screen
 
-Three tabs in the navy band, plus **Open on phone** (a QR of the current page, `src/app/components/QR.tsx`): **Trading** (`/`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts).
+Three tabs in the navy band, plus **Open on phone** (a QR of the current page with Download PNG and Full screen, `src/app/components/QR.tsx`). **`/qr`** is a big QR for the projector or a slide: pick Trading / Approvals / Agent history, Download PNG (1024 px), Copy link (`src/app/components/QRPage.tsx`). Tabs: **Trading** (`/`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts).
 
 Trading tab. **Desktop (≥1024 px):** navy band across the top; below it two columns: left (400 px, sticky) = order form + Atlas card; right = order path, positions, order log. **Phone:** one column in the same order. Installable as a desktop app (Chrome/Edge "Install app"; `src/app/manifest.ts`).
 

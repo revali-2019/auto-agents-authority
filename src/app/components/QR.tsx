@@ -21,6 +21,15 @@ export default function QR({ value, size = 200, label }: { value: string; size?:
   );
 }
 
+/** Download a PNG of the QR for `url` (for slides or printing). */
+export async function downloadQR(url: string, name = "qr") {
+  const data = await QRCode.toDataURL(url, { width: 1024, margin: 2, errorCorrectionLevel: "M", color: { dark: "#0b1f4b", light: "#ffffff" } });
+  const a = document.createElement("a");
+  a.href = data;
+  a.download = `${name}.png`;
+  a.click();
+}
+
 /** "Open on phone" button: shows a QR of this page's address. */
 export function PhoneQR() {
   const [url, setUrl] = useState<string | null>(null);
@@ -36,7 +45,11 @@ export function PhoneQR() {
           <div onClick={(e) => e.stopPropagation()} className="rounded-2xl bg-page p-6 text-center text-ink shadow-xl">
             <h2 className="font-display text-xl font-extrabold">Scan with your phone camera</h2>
             <div className="mt-4"><QR value={url} size={260} label={url} /></div>
-            <button onClick={() => setUrl(null)} className="mt-4 min-h-11 w-full rounded-lg bg-navy font-bold text-white">Close</button>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button onClick={() => downloadQR(url)} className="min-h-11 rounded-lg bg-panel font-bold text-ink">Download PNG</button>
+              <a href="/qr" className="flex min-h-11 items-center justify-center rounded-lg bg-panel font-bold text-ink">Full screen</a>
+            </div>
+            <button onClick={() => setUrl(null)} className="mt-2 min-h-11 w-full rounded-lg bg-navy font-bold text-white">Close</button>
           </div>
         </div>
       )}
