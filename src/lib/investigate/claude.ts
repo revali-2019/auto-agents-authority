@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { amount } from "../checks";
 import { FRAUD_LABEL } from "../fraud";
 import { ALLOWED_SYMBOLS, APPROVAL_CAP, BROKER_MIN_NOTIONAL, DEFAULT_MAX_NOTIONAL } from "../guard";
-import type { Recipe } from "./recipes";
+import type { LocalRecipe as Recipe } from "./recipes";
 import { runTool, TOOLS, VERDICT_TOOL, VerdictInput, type CaseFile } from "./tools";
 import type { InvestigationEvent, Verdict } from "./types";
 

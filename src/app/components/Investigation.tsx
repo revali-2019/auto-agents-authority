@@ -8,19 +8,23 @@ import { TOOL_LABEL, VERDICT_LABEL, type Evidence, type InvestigationEvent, type
 // folded by reduceRun (src/lib/investigate/run.ts). See design.md.
 
 export { isActive, modelName, type Run };
-export type AgentInfo = { mode: Mode; model?: string; needsPin: boolean; recipes: RecipeInfo[] };
+/** GET /api/investigate. `archil`: whether the teammate's investigator on Archil is set up here, and the model it asks for. */
+export type AgentInfo = { mode: Mode; model?: string; needsPin: boolean; recipes: RecipeInfo[]; archil?: { ready: boolean; model: string } };
 
 const PIN_KEY = "aaa-trade-pin"; // where the Trading tab keeps the trade PIN
 const parse = (line: string): InvestigationEvent | null => { try { return JSON.parse(line) as InvestigationEvent; } catch { return null; } };
 
-/** One investigation per modal: launch, stop, and the run as it streams in. It stops by itself when the modal closes. */
-export function useInvestigation(txId: string, info: AgentInfo | null) {
+/** One investigation per modal: launch, stop, and the run as it streams in. It stops by itself when the modal closes.
+ *  A recipe that runs on Archil always needs the trade PIN (the teammate's route asks for it); a local one only in Claude mode. */
+export function useInvestigation(txId: string, info: AgentInfo | null, recipe?: RecipeInfo) {
   const [run, dispatch] = useReducer(reduceRun, IDLE);
   const ctl = useRef<AbortController | null>(null);
   useEffect(() => () => ctl.current?.abort(), []);
-  const needsPin = info?.needsPin ?? false;
+  const archil = recipe?.runner === "archil";
+  const needsPin = archil || (info?.needsPin ?? false);
 
-  const launch = useCallback(async (typedPin?: string) => {
+  /** `fresh`: on Archil, a new case id, so the investigator runs again instead of answering from its disk. */
+  const launch = useCallback(async (typedPin?: string, fresh = false) => {
     ctl.current?.abort();
     const ac = new AbortController();
     ctl.current = ac;
@@ -30,12 +34,14 @@ export function useInvestigation(txId: string, info: AgentInfo | null) {
     let pin = typedPin ?? "";
     try { if (typedPin) localStorage.setItem(PIN_KEY, typedPin); else pin = localStorage.getItem(PIN_KEY) ?? ""; } catch { /* storage blocked */ }
     if (needsPin && !pin) {
-      send({ type: "fail", message: "The real agent (Claude) costs money to run, so it needs the trade PIN.", needPin: true, at: Date.now() });
+      send({ type: "fail", needPin: true, at: Date.now(), message: archil
+        ? "The teammate's investigator on Archil needs the trade PIN: each run starts a microVM and calls Gemini."
+        : "The real agent (Claude) costs money to run, so it needs the trade PIN." });
       return;
     }
     try {
       const res = await fetch("/api/investigate", {
-        method: "POST", signal: ac.signal, body: JSON.stringify({ id: txId }),
+        method: "POST", signal: ac.signal, body: JSON.stringify({ id: txId, ...(fresh ? { fresh: true } : {}) }),
         headers: { "content-type": "application/json", ...(pin ? { "x-trade-pin": pin } : {}) },
       });
       if (!res.ok || !res.body) {
@@ -68,7 +74,7 @@ export function useInvestigation(txId: string, info: AgentInfo | null) {
       if (ac.signal.aborted) send({ type: "stopped", at: Date.now() });
       else { send({ type: "fail", message: "Lost the connection to the server.", at: Date.now() }); ac.abort(); }
     }
-  }, [txId, needsPin]);
+  }, [txId, needsPin, archil]);
 
   const stop = useCallback(() => ctl.current?.abort(), []);
   return { run, launch, stop };
@@ -162,7 +168,7 @@ function Plan({ run, steps }: { run: Run; steps: RecipeInfo["steps"] }) {
 }
 
 function ThoughtRow({ t, mode }: { t: ThoughtItem; mode?: Mode }) {
-  const label = mode === "demo" ? "Agent (scripted)" : t.style === "thinking" ? "Thinking" : "Agent";
+  const label = t.label ?? (mode === "demo" ? "Agent (scripted)" : t.style === "thinking" ? "Thinking" : "Agent");
   return (
     <li className="pop grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
       <Dot cls="mt-0.5 border border-rule bg-panel text-mute"><Icon className="h-3.5 w-3.5"><path d="M4 5h16v10H9l-5 4z" /></Icon></Dot>
@@ -194,7 +200,7 @@ function ToolRow({ t }: { t: ToolItem }) {
         {t.summary && <p className={`mt-1 text-sm ${t.state === "failed" ? "text-magenta" : t.state === "cancelled" ? "text-mute" : ""}`}><span aria-hidden className="text-mute">→ </span>{t.summary}</p>}
         {t.data !== undefined && (
           <details className="mt-1 text-xs">
-            <summary className="cursor-pointer py-1 font-semibold text-mute">Show what the tool returned</summary>
+            <summary className="cursor-pointer py-1 font-semibold text-mute">{t.name === "archil_investigate" ? "Show the request sent and the response received (JSON)" : "Show what the tool returned"}</summary>
             <pre className="mt-1 max-h-64 overflow-auto rounded-md border border-rule bg-page p-2 font-mono text-[11px] leading-snug">{JSON.stringify(t.data, null, 2)}</pre>
           </details>
         )}
@@ -212,10 +218,21 @@ function VerdictCard({ v }: { v: Verdict }) {
           <Icon className="h-5 w-5">{VERDICT_ICON[v.verdict]}</Icon>
           Verdict: {VERDICT_LABEL[v.verdict]}
         </h3>
-        <span className="rounded-full bg-white/20 px-2 py-0.5 text-sm font-bold">{v.confidence} confidence</span>
+        {v.confidence ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-sm font-bold">{v.confidence} confidence</span>
+          : v.friction ? <span className="rounded-full bg-white/20 px-2 py-0.5 text-sm font-bold">{v.friction === "hold" ? "Hold" : "Ask the customer"}</span> : null}
       </div>
       <div className="space-y-3 p-4">
         <p className="leading-relaxed">{v.summary}</p>
+        {v.gate && (
+          <p className="rounded-lg border border-rule p-3 text-sm">
+            <b>Policy gate (code):</b>{" "}
+            {v.gate.proposed === v.verdict
+              ? <>the model proposed <b>{VERDICT_LABEL[v.gate.proposed]}</b> and the gate kept it.</>
+              : <>the model proposed <b>{VERDICT_LABEL[v.gate.proposed]}</b>; the gate made it <b>{VERDICT_LABEL[v.verdict]}</b>.</>}
+            {v.gate.notes.length > 0 && <span className="text-mute"> {v.gate.notes.join(" ")}</span>}
+            <span className="mt-1 block text-xs text-mute">The gate can only tighten a proposal, never loosen it.</span>
+          </p>
+        )}
         <div>
           <h4 className="text-sm font-bold">Evidence</h4>
           <ul className="mt-1 space-y-1.5">
@@ -247,7 +264,7 @@ function PinForm({ onRun }: { onRun: (pin: string) => void }) {
 }
 
 /** The live run: who is investigating, the workflow's steps, everything the agent thought and called, and the verdict. */
-export function InvestigationView({ run, info, onLaunch, onStop }: { run: Run; info: AgentInfo | null; onLaunch: (pin?: string) => void; onStop: () => void }) {
+export function InvestigationView({ run, info, onLaunch, onStop }: { run: Run; info: AgentInfo | null; onLaunch: (pin?: string, fresh?: boolean) => void; onStop: () => void }) {
   const active = isActive(run.status);
   const mode = run.start?.mode ?? info?.mode;
   const recipe = run.start?.recipe;
@@ -273,7 +290,7 @@ export function InvestigationView({ run, info, onLaunch, onStop }: { run: Run; i
   const lastTool = [...run.items].reverse().find((i): i is ToolItem => i.kind === "tool");
   const announce = run.status === "connecting" ? "Starting the investigation agent."
     : run.status === "running" ? (lastTool && lastTool.state !== "done" ? `${TOOL_LABEL[lastTool.name as StepTool] ?? lastTool.name}.` : "The agent is working.")
-    : run.verdict ? `Verdict: ${VERDICT_LABEL[run.verdict.verdict]}, ${run.verdict.confidence} confidence.`
+    : run.verdict ? `Verdict: ${VERDICT_LABEL[run.verdict.verdict]}${run.verdict.confidence ? `, ${run.verdict.confidence} confidence` : ""}.`
     : run.status === "failed" ? `The investigation failed: ${run.error ?? ""}`
     : run.status === "stopped" ? "Investigation stopped." : "";
 
@@ -288,6 +305,7 @@ export function InvestigationView({ run, info, onLaunch, onStop }: { run: Run; i
             <p className="text-sm text-mute">
               {recipe ? <>Workflow: <b className="text-ink">{recipe.title}</b> · </> : null}
               {mode === "claude" ? <b className="text-ink">{modelName(run.start?.model ?? info?.model)}</b>
+                : mode === "archil" ? <><b className="text-ink">{modelName(run.start?.model ?? info?.archil?.model)}</b> <span className="whitespace-nowrap rounded-full border border-navy px-1.5 text-xs font-bold text-navy dark:border-navy-ink dark:text-navy-ink">Archil microVM · teammate&apos;s backend</span></>
                 : mode === "demo" ? <span className="whitespace-nowrap rounded-full border border-rule px-1.5 text-xs font-bold text-ink">Demo · scripted, no AI model</span> : "…"}
             </p>
           </div>
@@ -300,7 +318,7 @@ export function InvestigationView({ run, info, onLaunch, onStop }: { run: Run; i
               : run.status === "stopped" ? <span className="text-mute">Stopped after <Elapsed run={run} /></span> : null}
           </span>
           {active ? <button type="button" onClick={onStop} className="min-h-11 rounded-lg border border-magenta px-4 font-bold text-magenta">Stop</button>
-            : run.status !== "idle" && !run.needPin ? <button type="button" onClick={() => onLaunch()} className="min-h-11 rounded-lg border border-navy px-4 font-bold text-navy dark:border-navy-ink dark:text-navy-ink">Run again</button> : null}
+            : run.status !== "idle" && !run.needPin ? <button type="button" onClick={() => onLaunch(undefined, true)} className="min-h-11 rounded-lg border border-navy px-4 font-bold text-navy dark:border-navy-ink dark:text-navy-ink">Run again</button> : null}
         </div>
       </section>
 

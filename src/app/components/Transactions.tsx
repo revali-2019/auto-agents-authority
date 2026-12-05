@@ -237,11 +237,12 @@ function ChecksModal({ sel, agent, onClose }: { sel: Selected; agent: AgentInfo 
   const tally = (["pass", "fail", "flag", "wait", "skip"] as CheckStatus[]).filter((k) => n[k]).map((k) => `${n[k]} ${CHECK[k].word.toLowerCase()}`).join(" · ");
   // Possible or likely fraud can go to the investigation agent. It lives as long as this modal: closing stops it.
   const flagged = tx.classification !== "none";
-  const { run, launch, stop } = useInvestigation(tx.id, agent);
+  const recipe = agent?.recipes.find((r) => r.id === tx.recipe);
+  const archil = recipe?.runner === "archil"; // this one goes to the teammate's investigator on Archil (recipes.ts)
+  const { run, launch, stop } = useInvestigation(tx.id, agent, recipe);
   const [view, setView] = useState<View>("checks");
   const body = useRef<HTMLDivElement>(null);
   const tabs = flagged && run.status !== "idle";
-  const recipe = agent?.recipes.find((r) => r.id === tx.recipe);
 
   const show = (v: View) => { setView(v); if (body.current) body.current.scrollTop = 0; };
   const investigate = () => { show("agent"); void launch(); };
@@ -282,9 +283,11 @@ function ChecksModal({ sel, agent, onClose }: { sel: Selected; agent: AgentInfo 
               <p className="font-semibold leading-snug">Fraud or false positive? Let an AI agent investigate.</p>
               <p className="text-xs text-mute">
                 {recipe ? `${recipe.title} workflow · ` : ""}
-                {agent?.mode === "claude" ? `${modelName(agent.model)} · needs the trade PIN · ` : agent?.mode === "demo" ? "Demo: scripted, no AI model · " : ""}
+                {archil ? `${modelName(agent?.archil?.model)} on an Archil microVM (teammate's backend) · needs the trade PIN · `
+                  : agent?.mode === "claude" ? `${modelName(agent.model)} · needs the trade PIN · ` : agent?.mode === "demo" ? "Demo: scripted, no AI model · " : ""}
                 read-only
               </p>
+              {archil && agent?.archil && !agent.archil.ready && <p className="text-xs font-semibold text-magenta">Archil isn&apos;t set up on this server (ARCHIL_API_KEY, ARCHIL_DISK, GEMINI_API_KEY).</p>}
             </div>
             <button type="button" onClick={investigate} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-navy px-4 font-bold text-white">
               <SparkIcon className="h-4 w-4" />Investigate with AI agent
@@ -301,7 +304,7 @@ function ChecksModal({ sel, agent, onClose }: { sel: Selected; agent: AgentInfo 
 
       <div ref={body} data-scroll data-view={view} {...(tabs ? { role: "tabpanel", id: "tx-panel", "aria-labelledby": `tab-${view}` } : {})}
         className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 sm:p-5">
-        {view === "agent" ? <InvestigationView run={run} info={agent} onLaunch={(pin) => void launch(pin)} onStop={stop} /> : GROUPS.map((g) => {
+        {view === "agent" ? <InvestigationView run={run} info={agent} onLaunch={(pin, fresh) => void launch(pin, fresh)} onStop={stop} /> : GROUPS.map((g) => {
           const list = checks.filter((c) => c.group === g.key);
           const ok = list.filter((c) => c.status === "pass").length;
           return (
@@ -330,7 +333,10 @@ function ChecksModal({ sel, agent, onClose }: { sel: Selected; agent: AgentInfo 
 
       <footer className="shrink-0 border-t border-rule bg-panel px-4 py-3 text-xs text-mute sm:px-5">
         {view === "agent" ? (
-          <p>Read-only: the agent looks things up but can&apos;t place, approve, block or change anything; its verdict is advice.{isActive(run.status) ? " Closing this window stops it." : ""}</p>
+          <p>{archil
+            ? "Read-only: the investigator on Archil reads the case file and proposes; a code gate can only tighten that; nothing is placed or released."
+            : "Read-only: the agent looks things up but can't place, approve, block or change anything; its verdict is advice."}
+            {isActive(run.status) ? (archil ? " Closing this window stops waiting for it." : " Closing this window stops it.") : ""}</p>
         ) : (
           <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Legend">
             {(["pass", "fail", "flag", "wait", "skip"] as CheckStatus[]).map((k) => (

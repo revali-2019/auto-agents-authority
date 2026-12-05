@@ -3,9 +3,9 @@
 // in decide() below. No AI model is involved: the live view labels it "Demo". With ANTHROPIC_API_KEY set, claude.ts runs instead.
 import { amount } from "../checks";
 import { APPROVAL_CAP, DEFAULT_MAX_NOTIONAL } from "../guard";
-import type { Recipe } from "./recipes";
+import type { LocalRecipe as Recipe } from "./recipes";
 import { runTool, type CaseFile } from "./tools";
-import type { Confidence, Evidence, InvestigationEvent, ToolName, Verdict, VerdictKind } from "./types";
+import type { Confidence, Evidence, InvestigationEvent, StepTool, ToolName, Verdict, VerdictKind } from "./types";
 
 export type Emit = (e: InvestigationEvent) => void;
 export type Sleep = (ms: number) => Promise<void>;
@@ -226,9 +226,10 @@ export async function runDemo(c: CaseFile, recipe: Recipe, emit: Emit, sleep: Sl
   };
 
   let carry = ""; // what the last tool showed, said together with the next intent
+  const local = (n: StepTool): n is ToolName => n !== "submit_verdict" && (recipe.tools as readonly string[]).includes(n);
   for (const step of recipe.steps) {
     for (const name of step.tools) {
-      if (name === "submit_verdict" || !recipe.tools.includes(name)) continue;
+      if (!local(name)) continue;
       if (name === "get_policy" && c.tx.decision !== "blocked") continue; // the script only reads the policy when a rule stopped the order
       await think(`${carry}${carry ? " " : ""}${INTENT[name](c)}`);
       const id = `demo-call-${++seq}`, input = INPUT[name](c);

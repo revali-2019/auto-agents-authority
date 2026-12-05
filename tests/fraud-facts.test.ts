@@ -78,7 +78,7 @@ describe("investigation loop", () => {
       model: "test-model",
       readPriors: () => [{ caseId: "old", decision: "fraud", pattern: "position_drain", reasoning: "earlier drain" }],
       priorsDir: "/tmp",
-      complete: async ({ tools }) => {
+      complete: async ({ tools }: { tools?: unknown[] }) => {
         step += 1;
         if (tools && step === 1) {
           return { content: [

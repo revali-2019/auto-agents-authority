@@ -115,8 +115,11 @@ describe("investigation recipes", () => {
     const names: string[] = TOOLS.map((t) => t.name);
     for (const r of RECIPES) {
       expect(new Set(r.steps.map((s) => s.id)).size).toBe(r.steps.length);
+      expect(r.steps.at(-1)?.tools).toContain("submit_verdict");
+      if (r.runner === "archil") continue; // its tools run on Archil, not here (tests/archil.test.ts)
       expect(r.tools.every((t) => names.includes(t)), r.id).toBe(true);
-      for (const s of r.steps) for (const tool of s.tools) expect(tool === "submit_verdict" || r.tools.includes(tool), `${r.id}/${s.id}/${tool}`).toBe(true);
+      const allowed: string[] = r.tools;
+      for (const s of r.steps) for (const tool of s.tools) expect(tool === "submit_verdict" || allowed.includes(tool), `${r.id}/${s.id}/${tool}`).toBe(true);
       for (const tool of r.tools) expect(r.steps.some((s) => s.tools.includes(tool)), `${r.id}: ${tool} is in no step`).toBe(true);
       expect(r.steps.at(-1)?.tools).toContain("submit_verdict");
     }
@@ -374,7 +377,7 @@ describe("live view state", () => {
 
   it("shows where a run is: working on a step, the next one, the rest to do", () => {
     const s = fold([
-      { type: "start", runId: "r", mode: "claude", recipe: { id: "x", title: "x", description: "", steps: GENERAL_REVIEW.steps }, tx: { id: "t", label: "", sample: true }, at: "" },
+      { type: "start", runId: "r", mode: "claude", recipe: { id: "x", title: "x", description: "", steps: GENERAL_REVIEW.steps, runner: "local" }, tx: { id: "t", label: "", sample: true }, at: "" },
       { type: "tool_call", id: "a", name: "get_transaction", input: {} },
       { type: "tool_result", id: "a", name: "get_transaction", ok: true, summary: "", ms: 1 },
       { type: "tool_pending", id: "b", name: "get_fraud_checks" },
