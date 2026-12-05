@@ -2,7 +2,7 @@
 
 Agentic Finance Hack, New York, 2026-12-05. Live: https://ea-auto-agents.vercel.app
 
-Keep this file true. Anyone (person or agent) changing the app reads it first and updates it in the same commit.
+Keep this file true. Anyone (person or agent) changing the app reads it first and updates it in the same commit. The flow diagrams in `README.md` (Mermaid) are part of this: change the flow, change the diagram in the same commit.
 
 ## What it is
 
