@@ -9,7 +9,7 @@ Keep this file true. Anyone (person or agent) changing the app reads it first an
 Agents that act on money by themselves, inside limits enforced in code. The model may propose; plain code (the guard) decides; every decision is logged.
 
 - **Core (kept): trust score.** An agent's authority (its order cap) widens with a clean record and narrows fast after a bad action. *Not built yet; next slice.*
-- **Second use case (forming): fraud agent.** Watches messages and proposed actions for fraud signs. It may only add caution (flag, hold, cut trust), never approve or loosen.
+- **Fraud investigator (Archil).** Another branch decides the flag. `POST /api/fraud/investigate` sends that case to an Archil microVM (`agents/fraud/investigate.mjs`). The model proposes; `policyGate` can only tighten it to a hold. It never places or releases an order.
 
 Paper money only: Alpaca paper, BTC/USD and ETH/USD. The trading host is a constant in code (`src/lib/alpaca.ts`); no setting can point it at a live account.
 
@@ -56,6 +56,7 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 | `GET/POST /api/atlas/tasks` | list tasks / (PIN) give Atlas on Coder a task; starts workflow `atlasTask` (waits 3 min for an answer) |
 | `GET /api/atlas/next` | (PIN) Atlas on Coder claims the oldest open task |
 | `POST /api/atlas/tasks/:id/answer` | (PIN) Atlas's proposal; resumes the run; guard decides (`client_order_id = aaa-task-<id>`) |
+| `POST /api/fraud/investigate` | (PIN) flagged case → Archil exec of `agents/fraud/investigate.mjs` → decision, friction, fact sheet, tool calls, trace. Does not place the order |
 
 ### Guard rules (today)
 
@@ -109,10 +110,10 @@ Cache Components is on. Don't use `export const dynamic`; call `await connection
 
 ## Environment
 
-`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`, `ANTHROPIC_API_KEY` (agent), `ARCHIL_API_KEY` / `ARCHIL_REGION` / `ARCHIL_DISK` (optional, partner's Archil account; unset = Archil steps skipped). Set in Vercel; locally in `.env.local` (never committed; the repo is public).
+`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`, `ANTHROPIC_API_KEY` (optional Atlas brain), `GEMINI_API_KEY` (required for the fraud investigator; default model `gemini-4-hydrogen`), `ARCHIL_API_KEY` / `ARCHIL_REGION` / `ARCHIL_DISK` (disk id `dsk-` + 16 hex; unset = Archil steps skipped), `FRAUD_MODEL` (optional). Set in Vercel; locally in `.env.local` (never committed; the repo is public).
 
 ## Next
 
 1. Trust score: 0–100, start 20, tiers set `maxNotional`; +2 clean, −10 blocked; stored in MongoDB; shown in the band.
 2. (done) Agent: Atlas proposes through the same order path. Next: give Atlas its own trust score.
-3. Fraud agent (if chosen): reads messages/proposals, can only add caution.
+3. Fraud investigator runs on Archil for a case another branch has already flagged. Wiring that flag into this route is the other branch's work.
