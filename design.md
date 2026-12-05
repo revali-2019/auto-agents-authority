@@ -53,6 +53,9 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 | `POST /api/agent/run` | Atlas proposes one action; buy/sell goes through `executeOrder` (PIN) |
 | `POST /api/baseline` | reset starting balance to now (PIN) |
 | `GET /api/approvals/:id` | one approval + its workflow run status |
+| `GET/POST /api/atlas/tasks` | list tasks / (PIN) give Atlas on Coder a task; starts workflow `atlasTask` (waits 3 min for an answer) |
+| `GET /api/atlas/next` | (PIN) Atlas on Coder claims the oldest open task |
+| `POST /api/atlas/tasks/:id/answer` | (PIN) Atlas's proposal; resumes the run; guard decides (`client_order_id = aaa-task-<id>`) |
 
 ### Guard rules (today)
 
@@ -84,6 +87,8 @@ Trading tab. **Desktop (≥1024 px):** navy band across the top; below it two co
 3. **Place a paper order** — asset toggle, amount with presets ($150 preset is there on purpose to show a block), PIN, Buy / Sell.
 3b. **Atlas, the trading agent** — "Ask Atlas to trade" and an "every 60 s" switch (runs only while the page is open). Shows Atlas's action, its reason in quotes, and what the guard did. Agent orders light the same five stations.
 3c. **Positions**.
+
+Agent history tab also has **Atlas on Coder** (`AtlasCoder.tsx`): PIN, Rebalance ($50) / Buy $1,500 BTC (Face ID) / Buy $6,000 (blocked), and the last 10 tasks with status, Atlas's proposal and reason, the guard's decision, and the workflow run id. Atlas itself: `agents/atlas/atlas.mjs`, see `agents/README.md`.
 4. **Order log**: newest first, refreshes every 5 s; each row has a decision chip and five dots (the same stations); tap for the step list.
 
 ### Look

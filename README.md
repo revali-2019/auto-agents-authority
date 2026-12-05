@@ -14,6 +14,7 @@ Agents act on paper money by themselves, inside limits enforced in code. The age
 flowchart LR
   P["Person<br/>(Trading tab)"] -->|"POST /api/orders"| X
   A["Atlas agent<br/>(built-in rules)"] -->|"POST /api/agent/run<br/>proposes ONE trade"| X
+  C["Atlas on Coder<br/>(agents/atlas)"] -->|"claims a task, answers<br/>via a Vercel Workflow run"| X
   X["executeOrder()<br/>the one path for every order"] --> G{"Guard<br/>plain code, unit-tested"}
   G -->|allowed| B["Alpaca paper<br/>BTC/USD, ETH/USD"]
   G -->|"over $1,000"| Q["Approvals queue<br/>(MongoDB)"]
@@ -70,6 +71,8 @@ sequenceDiagram
 ```
 
 Atlas can propose a big order but can never approve one. Deny needs no Face ID, because it only adds caution.
+
+Agents and the trade-task flow (Atlas on Coder + Vercel Workflow): see [`agents/README.md`](agents/README.md).
 
 ### Coming next
 
