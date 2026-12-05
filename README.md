@@ -103,3 +103,4 @@ npm test
 | `TRADE_PIN` | PIN needed to place orders; trading is closed without it |
 | `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` | Face ID (passkeys) domain; origins for local dev |
 | `ANTHROPIC_API_KEY` | Optional. Not set: Atlas uses built-in rules |
+| `ARCHIL_API_KEY`, `ARCHIL_REGION`, `ARCHIL_DISK` | Optional. A partner's Archil account: shared agent journal disk + sandbox for the Red Team agent. Not set: Archil steps are skipped |

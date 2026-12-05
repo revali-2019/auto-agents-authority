@@ -104,7 +104,7 @@ Cache Components is on. Don't use `export const dynamic`; call `await connection
 
 ## Environment
 
-`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`, `ANTHROPIC_API_KEY` (agent). Set in Vercel; locally in `.env.local` (never committed; the repo is public).
+`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`, `ANTHROPIC_API_KEY` (agent), `ARCHIL_API_KEY` / `ARCHIL_REGION` / `ARCHIL_DISK` (optional, partner's Archil account; unset = Archil steps skipped). Set in Vercel; locally in `.env.local` (never committed; the repo is public).
 
 ## Next
 
