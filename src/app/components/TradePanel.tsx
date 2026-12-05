@@ -9,7 +9,9 @@ type Baseline = { equity: number; cash: number; at: string | null };
 type Acct = { ok: boolean; reason?: string; cash: number; equity: number; dayPL: number; baseline: Baseline; positions: Pos[] };
 type StepName = "request" | "guard" | "broker" | "fill" | "logged";
 type Step = { at: string; step: StepName; ok: boolean; note: string };
-type Entry = { at: string; symbol: string; side: string; notional: number; decision: string; rule?: string; reason?: string; status?: string; avgPrice?: number | null; steps?: Step[] };
+type Entry = { at: string; symbol: string; side: string; notional: number; decision: string; rule?: string; reason?: string; status?: string; avgPrice?: number | null; steps?: Step[]; actor?: "human" | "agent"; agentReason?: string };
+type Proposal = { action: "buy" | "sell" | "hold"; symbol: string; notional: number; reason: string };
+type AgentRun = { at: string; proposal?: Proposal; outcome: string; tone: "good" | "bad" | "idle" };
 
 const STATIONS: { key: StepName; label: string }[] = [
   { key: "request", label: "Request" },
@@ -38,6 +40,10 @@ export default function TradePanel() {
   const [path, setPath] = useState<{ steps: Step[]; shown: number; title: string } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [agentRuns, setAgentRuns] = useState<AgentRun[]>([]);
+  const [auto, setAuto] = useState(false);
+  const runAgentRef = useRef<() => void>(() => {});
 
   const load = () =>
     Promise.all([getJson<Acct>("/api/account"), getJson<{ orders: Entry[] }>("/api/orders")]).then(([a, o]) => {
@@ -94,6 +100,39 @@ export default function TradePanel() {
     load();
   };
 
+  // Ask Atlas (Claude) for one action. A buy/sell goes through the same guard as a person's order.
+  const runAgent = async () => {
+    if (agentBusy) return;
+    setAgentBusy(true);
+    try {
+      const r = await fetch("/api/agent/run", { method: "POST", headers: { "x-trade-pin": readPin() } });
+      const j = await r.json().catch(() => ({}));
+      const p: Proposal | undefined = j.proposal;
+      let run: AgentRun;
+      if (!p) run = { at: new Date().toISOString(), outcome: j.reason ?? `Failed (${r.status})`, tone: "bad" };
+      else if (j.decision === "hold") run = { at: new Date().toISOString(), proposal: p, outcome: "Held: no order placed.", tone: "idle" };
+      else {
+        const title = `Atlas: ${p.action} $${p.notional} of ${p.symbol}`;
+        if (j.steps) play(j.steps, title);
+        run = j.ok
+          ? { at: new Date().toISOString(), proposal: p, outcome: `Guard allowed it: ${j.order.status}${j.order.avgPrice ? ` at ${usd(j.order.avgPrice)}` : ""}.`, tone: "good" }
+          : { at: new Date().toISOString(), proposal: p, outcome: j.decision === "blocked" ? `Guard blocked it (rule ${j.rule}).` : j.reason ?? "Failed.", tone: "bad" };
+      }
+      setAgentRuns((xs) => [run, ...xs].slice(0, 5));
+    } catch (e) {
+      setAgentRuns((xs) => [{ at: new Date().toISOString(), outcome: String(e), tone: "bad" as const }, ...xs].slice(0, 5));
+    }
+    setAgentBusy(false);
+    load();
+  };
+
+  useEffect(() => { runAgentRef.current = runAgent; });
+  useEffect(() => {
+    if (!auto) return;
+    const id = setInterval(() => runAgentRef.current(), 60_000);
+    return () => clearInterval(id);
+  }, [auto]);
+
   const resetStart = async () => {
     const r = await fetch("/api/baseline", { method: "POST", headers: { "x-trade-pin": readPin() } });
     const j = await r.json().catch(() => ({}));
@@ -109,7 +148,7 @@ export default function TradePanel() {
     <div className="min-h-screen">
       {/* Band: who we are + the money, start vs now */}
       <header className="bg-navy text-white">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+        <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Auto Agents Authority</h1>
             <span className="rounded-full bg-white/10 px-3 py-1 text-sm text-navy-ink">Paper money · Alpaca · BTC / ETH</span>
@@ -124,18 +163,8 @@ export default function TradePanel() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-8">
-        {/* The path of the last order */}
-        <section aria-live="polite">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-display text-xl font-extrabold">What happened to the last order</h2>
-            <span className="text-sm text-mute">{path?.title ?? (log[0] ? `${log[0].side} $${log[0].notional} of ${log[0].symbol}, ${time(log[0].at)}` : "No orders yet")}</span>
-          </div>
-          <PathView steps={path ? path.steps.slice(0, path.shown) : log[0]?.steps ?? []} pending={busy || (path !== null && path.shown < path.steps.length)} />
-          {msg && <p role="status" className={`pop mt-3 font-semibold ${msg.tone === "good" ? "text-green" : "text-magenta"}`}>{msg.text}</p>}
-        </section>
-
-        <div className="grid gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <main className="mx-auto grid max-w-[1400px] gap-8 px-4 py-6 sm:px-8 lg:grid-cols-[400px_minmax(0,1fr)] lg:items-start">
+        <aside className="space-y-6 lg:sticky lg:top-6">
           {/* Trade form */}
           <section className="rounded-xl border border-rule bg-panel p-4">
             <h2 className="font-display text-xl font-extrabold">Place a paper order</h2>
@@ -170,6 +199,47 @@ export default function TradePanel() {
             <button onClick={resetStart} className="mt-3 text-sm text-mute underline">Reset starting balance to now</button>
           </section>
 
+          {/* Agent */}
+          <section className="rounded-xl border border-rule p-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-display text-xl font-extrabold">Atlas, the trading agent</h2>
+              <span className="text-xs text-mute">Claude</span>
+            </div>
+            <p className="mt-1 text-sm text-mute">Atlas looks at the account and prices and proposes one trade. It can&apos;t place orders itself: every proposal goes through the same guard.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button disabled={agentBusy} onClick={runAgent} className="min-h-12 flex-1 rounded-lg bg-navy px-4 font-bold text-white disabled:opacity-50">{agentBusy ? "Atlas is thinking…" : "Ask Atlas to trade"}</button>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="h-5 w-5" /> every 60 s
+              </label>
+            </div>
+            {agentRuns.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {agentRuns.map((r, i) => (
+                  <li key={r.at + i} className={`pop rounded-lg bg-panel p-3 text-sm ${i > 0 ? "opacity-70" : ""}`}>
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="tnum text-mute">{time(r.at)}</span>
+                      {r.proposal && <b className="uppercase">{r.proposal.action}{r.proposal.action !== "hold" ? ` $${r.proposal.notional} ${r.proposal.symbol}` : ""}</b>}
+                    </div>
+                    {r.proposal && <p className="mt-1">&ldquo;{r.proposal.reason}&rdquo;</p>}
+                    <p className={`mt-1 font-semibold ${r.tone === "good" ? "text-green" : r.tone === "bad" ? "text-magenta" : "text-mute"}`}>{r.outcome}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
+
+        <div className="min-w-0 space-y-8">
+          {/* The path of the last order */}
+          <section aria-live="polite">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-display text-xl font-extrabold">What happened to the last order</h2>
+              <span className="text-sm text-mute">{path?.title ?? (log[0] ? `${log[0].side} $${log[0].notional} of ${log[0].symbol}, ${time(log[0].at)}` : "No orders yet")}</span>
+            </div>
+            <PathView steps={path ? path.steps.slice(0, path.shown) : log[0]?.steps ?? []} pending={busy || (path !== null && path.shown < path.steps.length)} />
+            {msg && <p role="status" className={`pop mt-3 font-semibold ${msg.tone === "good" ? "text-green" : "text-magenta"}`}>{msg.text}</p>}
+          </section>
+
           {/* Positions */}
           <section>
             <h2 className="font-display text-xl font-extrabold">Positions</h2>
@@ -190,34 +260,36 @@ export default function TradePanel() {
               </div>
             ) : <p className="mt-2 text-sm text-mute">No positions.</p>}
           </section>
-        </div>
 
-        {/* Order log */}
-        <section>
-          <h2 className="font-display text-xl font-extrabold">Order log <span className="text-sm font-normal text-mute">saved in MongoDB · refreshes every 5 s · tap a row for its steps</span></h2>
-          {log.length ? (
-            <ul className="mt-2">
-              {log.map((e, i) => (
-                <li key={`${e.at}-${i}`} className="border-t border-rule">
-                  <button onClick={() => setOpen(open === i ? null : i)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 py-2 text-left text-sm">
-                    <span className="tnum whitespace-nowrap text-mute">{time(e.at)}</span>
-                    <Chip decision={e.decision} />
-                    <span className="font-semibold">{String(e.side)} ${String(e.notional)} {String(e.symbol)}</span>
-                    <span className="text-mute">{e.rule ? `rule ${e.rule}` : e.avgPrice ? `at ${usd(e.avgPrice)}` : e.status ?? ""}</span>
-                    <Dots steps={e.steps} />
-                  </button>
-                  {open === i && e.steps && (
-                    <ol className="mb-3 ml-2 space-y-1 border-l-2 border-rule pl-4 text-sm">
-                      {e.steps.map((s, k) => (
-                        <li key={k}><b className={s.ok ? "text-green" : "text-magenta"}>{STATIONS.find((x) => x.key === s.step)?.label}</b> · {s.note} <span className="tnum text-mute">{time(s.at)}</span></li>
-                      ))}
-                    </ol>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : <p className="mt-2 text-sm text-mute">Nothing yet. Place an order above.</p>}
-        </section>
+          {/* Order log */}
+          <section>
+            <h2 className="font-display text-xl font-extrabold">Order log <span className="text-sm font-normal text-mute">saved in MongoDB · refreshes every 5 s · tap a row for its steps</span></h2>
+            {log.length ? (
+              <ul className="mt-2">
+                {log.map((e, i) => (
+                  <li key={`${e.at}-${i}`} className="border-t border-rule">
+                    <button onClick={() => setOpen(open === i ? null : i)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 py-2 text-left text-sm">
+                      <span className="tnum whitespace-nowrap text-mute">{time(e.at)}</span>
+                      <Chip decision={e.decision} />
+                    {e.actor === "agent" && <span className="rounded-full border border-navy px-2 py-0.5 text-xs font-bold text-navy dark:border-navy-ink dark:text-navy-ink">Atlas</span>}
+                      <span className="font-semibold">{String(e.side)} ${String(e.notional)} {String(e.symbol)}</span>
+                      <span className="text-mute">{e.rule ? `rule ${e.rule}` : e.avgPrice ? `at ${usd(e.avgPrice)}` : e.status ?? ""}</span>
+                      <Dots steps={e.steps} />
+                    </button>
+                    {open === i && e.steps && (
+                      <ol className="mb-3 ml-2 space-y-1 border-l-2 border-rule pl-4 text-sm">
+                      {e.agentReason && <li className="text-mute">Atlas&apos;s reason: &ldquo;{e.agentReason}&rdquo;</li>}
+                        {e.steps.map((s, k) => (
+                          <li key={k}><b className={s.ok ? "text-green" : "text-magenta"}>{STATIONS.find((x) => x.key === s.step)?.label}</b> · {s.note} <span className="tnum text-mute">{time(s.at)}</span></li>
+                        ))}
+                      </ol>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="mt-2 text-sm text-mute">Nothing yet. Place an order above.</p>}
+          </section>
+        </div>
       </main>
     </div>
   );

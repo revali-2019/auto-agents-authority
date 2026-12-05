@@ -17,9 +17,12 @@ Paper money only: Alpaca paper, BTC/USD and ETH/USD. The trading host is a const
 
 ```
 Browser (TradePanel)
-   │  POST /api/orders {symbol, side, notional}  + header x-trade-pin
-   ▼
-Next.js route (src/app/api/orders/route.ts)
+   │  person: POST /api/orders {symbol, side, notional}   agent: POST /api/agent/run
+   │  (both need header x-trade-pin)                       │ Atlas = Claude (src/lib/agent.ts) reads account,
+   │                                                       │ positions, prices, last orders -> proposes ONE
+   │                                                       │ {action, symbol, notional, reason}; hold = stop
+   ▼                                                       ▼
+executeOrder() (src/lib/execute.ts) — the one path for every order
    1 request ─► 2 guard (src/lib/guard.ts, plain code, unit-tested)
                      │ blocked ─► log + return rule/reason
                      ▼ allowed
@@ -30,6 +33,8 @@ Next.js route (src/app/api/orders/route.ts)
 
 | Piece | File | Notes |
 |---|---|---|
+| Agent (Atlas) | `src/lib/agent.ts` | Claude `claude-opus-5-5`, effort low, structured output (zod). Proposes only; never calls the broker. Needs `ANTHROPIC_API_KEY`. |
+| Order path | `src/lib/execute.ts` | guard → Alpaca → ledger; used by people and the agent alike. Ledger marks `actor` and the agent's reason. |
 | Guard | `src/lib/guard.ts` | Pure function `checkOrder()`. No model, no I/O. Tests in `tests/guard.test.ts`. |
 | Alpaca client | `src/lib/alpaca.ts` | Paper host constant. Crypto: market, `gtc`; $10 broker minimum; fee 0.25% taken in kind. |
 | Ledger | `src/lib/ledger.ts` | MongoDB `orders`: one document per request, with `steps[]`. |
@@ -45,6 +50,7 @@ Next.js route (src/app/api/orders/route.ts)
 | `GET /api/account` | cash, equity, day P&L, **baseline** (starting balance), positions |
 | `GET /api/orders` | last 20 ledger entries with steps |
 | `POST /api/orders` | guard → Alpaca → ledger; returns `decision`, `rule`/`order`, `steps` |
+| `POST /api/agent/run` | Atlas proposes one action; buy/sell goes through `executeOrder` (PIN) |
 | `POST /api/baseline` | reset starting balance to now (PIN) |
 
 ### Guard rules (today)
@@ -60,11 +66,13 @@ Next.js route (src/app/api/orders/route.ts)
 
 ## Screen
 
-One page, top to bottom (phone: same order, stacked):
+One page. **Desktop (≥1024 px):** navy band across the top; below it two columns: left (400 px, sticky) = order form + Atlas card; right = order path, positions, order log. **Phone:** one column in the same order. Installable as a desktop app (Chrome/Edge "Install app"; `src/app/manifest.ts`).
 
 1. **Navy band**: title, "Paper money" tag, four figures: **Starting balance** (with the time it was set), **Balance now**, **Change since start** ($ and %), **Cash** (with today's P&L).
 2. **What happened to the last order**: five stations in a row: Request → Guard → Alpaca → Fill → MongoDB. They light one by one (350 ms apart) after an order: green ✓ = passed, magenta ✕ = stopped, struck-through = not reached. Note under each station on wider screens.
-3. **Place a paper order** (left) — asset toggle, amount with presets ($150 preset is there on purpose to show a block), PIN, Buy / Sell — and **Positions** (right).
+3. **Place a paper order** — asset toggle, amount with presets ($150 preset is there on purpose to show a block), PIN, Buy / Sell.
+3b. **Atlas, the trading agent** — "Ask Atlas to trade" and an "every 60 s" switch (runs only while the page is open). Shows Atlas's action, its reason in quotes, and what the guard did. Agent orders light the same five stations.
+3c. **Positions**.
 4. **Order log**: newest first, refreshes every 5 s; each row has a decision chip and five dots (the same stations); tap for the step list.
 
 ### Look
@@ -85,10 +93,10 @@ Cache Components is on. Don't use `export const dynamic`; call `await connection
 
 ## Environment
 
-`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`. Set in Vercel; locally in `.env.local` (never committed; the repo is public).
+`MONGODB_URI`, `MONGODB_DB` (default `auto_agents`), `ALPACA_API_KEY`, `ALPACA_API_SECRET` (paper), `TRADE_PIN`, `ANTHROPIC_API_KEY` (agent). Set in Vercel; locally in `.env.local` (never committed; the repo is public).
 
 ## Next
 
 1. Trust score: 0–100, start 20, tiers set `maxNotional`; +2 clean, −10 blocked; stored in MongoDB; shown in the band.
-2. Agent loop: a model proposes orders through the same `/api/orders` path.
+2. (done) Agent: Atlas proposes through the same order path. Next: give Atlas its own trust score.
 3. Fraud agent (if chosen): reads messages/proposals, can only add caution.
