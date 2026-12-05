@@ -1,26 +1,38 @@
 @import "tailwindcss";
 
+/* Design tokens: see design.md. Navy band, white page, magenta = blocked, green = filled. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --navy: #0b1f4b;
+  --navy-ink: #d6def2;
+  --magenta: #e0115f;
+  --green: #0f8a4a;
+  --page: #ffffff;
+  --ink: #0b1630;
+  --mute: #55607a;
+  --rule: #dde3ef;
+  --panel: #f4f6fb;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #070f26; --ink: #eef2fb; --mute: #a9b4cf; --rule: #1d2c55; --panel: #0c1838; --green: #34c77b; }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-navy: var(--navy);
+  --color-navy-ink: var(--navy-ink);
+  --color-magenta: var(--magenta);
+  --color-green: var(--green);
+  --color-page: var(--page);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-rule: var(--rule);
+  --color-panel: var(--panel);
+  --font-sans: var(--font-text), system-ui, sans-serif;
+  --font-display: var(--font-display), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+body { background: var(--page); color: var(--ink); }
+.tnum { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  .pop { animation: pop .35s ease-out both; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }

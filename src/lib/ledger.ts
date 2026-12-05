@@ -1,11 +1,17 @@
-// Every order request and the guard's decision, in MongoDB (collection "orders"). No database = not logged.
+// Every order request, each step it went through, and the guard's decision, in MongoDB (collection "orders").
+// No database = not logged.
 import { dbConfigured, getDb } from "./db";
+
+/** One step in an order's path: request -> guard -> broker -> fill. */
+export type Step = { at: Date; step: "request" | "guard" | "broker" | "fill" | "logged"; ok: boolean; note: string };
 
 export type LedgerEntry = {
   at: Date; symbol: unknown; side: unknown; notional: unknown;
   decision: "allowed" | "blocked" | "broker-rejected";
   rule?: string; reason?: string;
   clientOrderId?: string; alpacaOrderId?: string; status?: string;
+  filledQty?: number; avgPrice?: number | null;
+  steps: Step[];
 };
 
 export async function record(e: LedgerEntry): Promise<void> {
