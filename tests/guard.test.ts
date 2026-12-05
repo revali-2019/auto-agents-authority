@@ -27,11 +27,21 @@ describe("guard", () => {
   it("blocks under the broker's $10 floor and negatives", () => {
     for (const notional of [9.99, 0, -50]) expect(checkOrder({ ...ok, notional }).ok).toBe(false);
   });
-  it("caps order size at $100 by default and at a given max", () => {
-    expect(checkOrder({ ...ok, notional: 100 }).ok).toBe(true);
-    const d = checkOrder({ ...ok, notional: 100.01 });
-    expect(d.ok || d.rule).toBe("max-order-size");
+  it("is automatic up to $1,000, then needs Face ID approval", () => {
+    expect(checkOrder({ ...ok, notional: 1000 }).ok).toBe(true);
+    const d = checkOrder({ ...ok, notional: 1000.01 });
+    expect(d.ok).toBe(false);
+    if (!d.ok) { expect(d.rule).toBe("needs-approval"); expect(d.needsApproval).toBe(true); }
     expect(checkOrder({ ...ok, notional: 40, maxNotional: 30 }).ok).toBe(false);
+  });
+  it("lets an approved order through up to the $5,000 hard cap, never past it", () => {
+    expect(checkOrder({ ...ok, notional: 2500, approved: true }).ok).toBe(true);
+    const d = checkOrder({ ...ok, notional: 5000.01, approved: true });
+    expect(d.ok || d.rule).toBe("hard-cap");
+  });
+  it("approval never bypasses the other rules", () => {
+    expect(checkOrder({ ...ok, symbol: "DOGE/USD", notional: 2000, approved: true }).ok).toBe(false);
+    expect(checkOrder({ ...ok, side: "sell", notional: 2000, heldValue: 50, approved: true }).ok).toBe(false);
   });
   it("accepts numeric strings", () => {
     expect(checkOrder({ ...ok, notional: "12.5" }).ok).toBe(true);

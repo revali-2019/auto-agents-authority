@@ -3,15 +3,15 @@
 import { dbConfigured, getDb } from "./db";
 
 /** One step in an order's path: request -> guard -> broker -> fill. */
-export type Step = { at: Date; step: "request" | "guard" | "broker" | "fill" | "logged"; ok: boolean; note: string };
+export type Step = { at: Date; step: "request" | "guard" | "approval" | "broker" | "fill" | "logged"; ok: boolean; note: string; wait?: boolean };
 
 export type LedgerEntry = {
   at: Date; symbol: unknown; side: unknown; notional: unknown;
-  decision: "allowed" | "blocked" | "broker-rejected";
+  decision: "allowed" | "blocked" | "broker-rejected" | "pending-approval";
   rule?: string; reason?: string;
   clientOrderId?: string; alpacaOrderId?: string; status?: string;
   filledQty?: number; avgPrice?: number | null;
-  actor?: "human" | "agent"; agentReason?: string;
+  actor?: "human" | "agent"; agentReason?: string; approvalId?: string; approvedBy?: string;
   steps: Step[];
 };
 

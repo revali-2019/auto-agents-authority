@@ -1,18 +1,22 @@
-// The one path every order takes, from a person or from the agent: guard -> Alpaca paper -> ledger.
+// The one path every order takes, from a person or from the agent:
+// guard -> (Face ID approval if over the automatic limit) -> Alpaca paper -> ledger.
 import { randomUUID } from "node:crypto";
 import { AlpacaError, getOrder, getPositions, placeNotionalOrder } from "./alpaca";
-import { checkOrder } from "./guard";
+import { createApproval } from "./approvals";
+import { dbConfigured } from "./db";
+import { checkOrder, DEFAULT_MAX_NOTIONAL } from "./guard";
 import { record, type Step } from "./ledger";
 
 export type Actor = "human" | "agent";
 export type ExecResult = { httpStatus: number; body: Record<string, unknown> };
+type Req = { symbol: unknown; side: unknown; notional: unknown; actor: Actor; reason?: string; approvedBy?: string; approvalId?: string };
 
-export async function executeOrder(req: { symbol: unknown; side: unknown; notional: unknown; actor: Actor; reason?: string }): Promise<ExecResult> {
+export async function executeOrder(req: Req): Promise<ExecResult> {
   const at = new Date();
   const who = req.actor === "agent" ? "Atlas (agent)" : "person";
   const steps: Step[] = [{ at, step: "request", ok: true, note: `${who}: ${req.side} $${req.notional} of ${req.symbol}` }];
-  const step = (s: Step["step"], ok: boolean, note: string) => steps.push({ at: new Date(), step: s, ok, note });
-  const base = { at, symbol: req.symbol, side: req.side, notional: req.notional, actor: req.actor, agentReason: req.reason };
+  const step = (s: Step["step"], ok: boolean, note: string, wait?: boolean) => steps.push({ at: new Date(), step: s, ok, note, ...(wait ? { wait } : {}) });
+  const base = { at, symbol: req.symbol, side: req.side, notional: req.notional, actor: req.actor, agentReason: req.reason, approvalId: req.approvalId, approvedBy: req.approvedBy };
 
   // For a sell, the guard needs to know how much is held (crypto can't be shorted).
   let heldValue: number | undefined;
@@ -22,7 +26,20 @@ export async function executeOrder(req: { symbol: unknown; side: unknown; notion
     heldValue = p ? Number(p.market_value) : 0;
   }
 
-  const d = checkOrder({ symbol: req.symbol, side: req.side, notional: req.notional, heldValue });
+  const d = checkOrder({ symbol: req.symbol, side: req.side, notional: req.notional, heldValue, approved: Boolean(req.approvedBy) });
+
+  if (!d.ok && d.needsApproval) {
+    if (!dbConfigured()) {
+      step("guard", false, "over the automatic limit and no approval queue (database not set)");
+      return { httpStatus: 422, body: { ok: false, decision: "blocked", rule: "needs-approval", reason: d.reason, steps } };
+    }
+    const a = await createApproval(d.order, req.actor, req.reason);
+    step("guard", true, `rules passed; over $${DEFAULT_MAX_NOTIONAL}, so a person must approve`);
+    step("approval", false, "waiting for an approver's Face ID", true);
+    await record({ ...base, ...d.order, decision: "pending-approval", rule: d.rule, reason: d.reason, approvalId: a._id, steps }).catch(() => {});
+    return { httpStatus: 202, body: { ok: false, decision: "needs-approval", approvalId: a._id, reason: d.reason, steps } };
+  }
+
   if (!d.ok) {
     step("guard", false, `blocked by rule ${d.rule}: ${d.reason}`);
     step("logged", true, "saved to MongoDB");
@@ -30,6 +47,7 @@ export async function executeOrder(req: { symbol: unknown; side: unknown; notion
     return { httpStatus: 422, body: { ok: false, decision: "blocked", rule: d.rule, reason: d.reason, steps } };
   }
   step("guard", true, "passed: allowed symbol, size within limits, not a short");
+  step("approval", true, req.approvedBy ? `approved by ${req.approvedBy} with Face ID` : `not needed (up to $${DEFAULT_MAX_NOTIONAL} is automatic)`);
 
   const clientOrderId = `aaa-${randomUUID()}`;
   try {

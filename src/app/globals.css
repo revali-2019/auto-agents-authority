@@ -5,6 +5,7 @@
   --navy: #0b1f4b;
   --navy-ink: #d6def2;
   --magenta: #e0115f;
+  --amber: #b86e00;
   --green: #0f8a4a;
   --page: #ffffff;
   --ink: #0b1630;
@@ -13,13 +14,14 @@
   --panel: #f4f6fb;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --page: #070f26; --ink: #eef2fb; --mute: #a9b4cf; --rule: #1d2c55; --panel: #0c1838; --green: #34c77b; }
+  :root { --page: #070f26; --ink: #eef2fb; --mute: #a9b4cf; --rule: #1d2c55; --panel: #0c1838; --green: #34c77b; --amber: #f0a830; }
 }
 
 @theme inline {
   --color-navy: var(--navy);
   --color-navy-ink: var(--navy-ink);
   --color-magenta: var(--magenta);
+  --color-amber: var(--amber);
   --color-green: var(--green);
   --color-page: var(--page);
   --color-ink: var(--ink);

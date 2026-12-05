@@ -1,13 +1,16 @@
 // The guard: plain code, no model. Every order passes these rules before it reaches the broker.
 export const ALLOWED_SYMBOLS = ["BTC/USD", "ETH/USD"] as const;
 export const BROKER_MIN_NOTIONAL = 10; // Alpaca rejects crypto orders under $10
-export const DEFAULT_MAX_NOTIONAL = 100; // per-order cap until the trust score sets it
+export const DEFAULT_MAX_NOTIONAL = 1000; // automatic up to this (the trust score will set it per tier)
+export const APPROVAL_CAP = 5000; // over the automatic limit needs a Face ID approval, up to this hard cap
 
 export type OrderRequest = { symbol: unknown; side: unknown; notional: unknown };
-export type GuardInput = OrderRequest & { maxNotional?: number; heldValue?: number };
+export type GuardInput = OrderRequest & { maxNotional?: number; heldValue?: number; approved?: boolean };
+export type CleanOrder = { symbol: string; side: "buy" | "sell"; notional: number };
 export type Decision =
-  | { ok: true; order: { symbol: string; side: "buy" | "sell"; notional: number } }
-  | { ok: false; rule: string; reason: string };
+  | { ok: true; order: CleanOrder }
+  | { ok: false; rule: string; reason: string; needsApproval?: false }
+  | { ok: false; rule: "needs-approval"; reason: string; needsApproval: true; order: CleanOrder };
 
 export function checkOrder(i: GuardInput): Decision {
   const max = i.maxNotional ?? DEFAULT_MAX_NOTIONAL;
@@ -20,9 +23,12 @@ export function checkOrder(i: GuardInput): Decision {
     return { ok: false, rule: "amount", reason: "amount must be a number of dollars" };
   if (n < BROKER_MIN_NOTIONAL)
     return { ok: false, rule: "broker-minimum", reason: `minimum order is $${BROKER_MIN_NOTIONAL}` };
-  if (n > max)
-    return { ok: false, rule: "max-order-size", reason: `orders are capped at $${max}` };
+  if (n > APPROVAL_CAP)
+    return { ok: false, rule: "hard-cap", reason: `no order may exceed $${APPROVAL_CAP}, even with approval` };
   if (i.side === "sell" && i.heldValue !== undefined && n > i.heldValue)
     return { ok: false, rule: "no-short", reason: `you hold about $${i.heldValue.toFixed(2)} of ${i.symbol}; crypto can't be sold short` };
-  return { ok: true, order: { symbol: i.symbol, side: i.side, notional: Math.round(n * 100) / 100 } };
+  const order: CleanOrder = { symbol: i.symbol, side: i.side, notional: Math.round(n * 100) / 100 };
+  if (n > max && !i.approved)
+    return { ok: false, rule: "needs-approval", reason: `orders over $${max} need a Face ID approval`, needsApproval: true, order };
+  return { ok: true, order };
 }

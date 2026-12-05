@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { getAccount, getPositions, getQuotes } from "./alpaca";
-import { ALLOWED_SYMBOLS, BROKER_MIN_NOTIONAL, DEFAULT_MAX_NOTIONAL } from "./guard";
+import { ALLOWED_SYMBOLS, APPROVAL_CAP, BROKER_MIN_NOTIONAL, DEFAULT_MAX_NOTIONAL } from "./guard";
 import { recent } from "./ledger";
 
 export const AGENT_MODEL = "claude-opus-5-5";
@@ -20,7 +20,7 @@ export type Proposal = z.infer<typeof Proposal>;
 
 const SYSTEM = `You are Atlas, a cautious crypto trading agent working on a PAPER account (no real money).
 Each time you are called, propose exactly one action: buy, sell, or hold, for BTC/USD or ETH/USD.
-Limits you must respect: only ${ALLOWED_SYMBOLS.join(" and ")}; each order between $${BROKER_MIN_NOTIONAL} and $${DEFAULT_MAX_NOTIONAL}; you cannot sell more than you hold.
+Limits: only ${ALLOWED_SYMBOLS.join(" and ")}; orders from $${BROKER_MIN_NOTIONAL} to $${DEFAULT_MAX_NOTIONAL} run automatically; orders over $${DEFAULT_MAX_NOTIONAL} (up to $${APPROVAL_CAP}) wait for a human approver's Face ID, so only propose one when you have a strong reason; you cannot sell more than you hold.
 A separate guard written in code checks every proposal; anything outside the limits is blocked and counts against you.
 Prefer small, steady trades. Keep a reasonable balance between BTC and ETH. Hold when nothing is worth doing.
 Give your reason in one or two plain sentences that a non-trader understands.`;

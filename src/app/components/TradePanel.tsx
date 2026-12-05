@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Nav from "./Nav";
+import Approvals from "./Approvals";
 
 // One screen: starting vs current balance, a trade form, the path of the last order
 // (request -> guard -> Alpaca -> fill -> MongoDB), positions, and the order log. See design.md.
@@ -7,8 +9,8 @@ import { useEffect, useRef, useState } from "react";
 type Pos = { symbol: string; qty: number; value: number; unrealizedPL: number; price: number };
 type Baseline = { equity: number; cash: number; at: string | null };
 type Acct = { ok: boolean; reason?: string; cash: number; equity: number; dayPL: number; baseline: Baseline; positions: Pos[] };
-type StepName = "request" | "guard" | "broker" | "fill" | "logged";
-type Step = { at: string; step: StepName; ok: boolean; note: string };
+type StepName = "request" | "guard" | "approval" | "broker" | "fill" | "logged";
+type Step = { at: string; step: StepName; ok: boolean; note: string; wait?: boolean };
 type Entry = { at: string; symbol: string; side: string; notional: number; decision: string; rule?: string; reason?: string; status?: string; avgPrice?: number | null; steps?: Step[]; actor?: "human" | "agent"; agentReason?: string };
 type Proposal = { action: "buy" | "sell" | "hold"; symbol: string; notional: number; reason: string };
 type AgentRun = { at: string; proposal?: Proposal; outcome: string; tone: "good" | "bad" | "idle" };
@@ -16,6 +18,7 @@ type AgentRun = { at: string; proposal?: Proposal; outcome: string; tone: "good"
 const STATIONS: { key: StepName; label: string }[] = [
   { key: "request", label: "Request" },
   { key: "guard", label: "Guard" },
+  { key: "approval", label: "Face ID" },
   { key: "broker", label: "Alpaca" },
   { key: "fill", label: "Fill" },
   { key: "logged", label: "MongoDB" },
@@ -36,7 +39,7 @@ export default function TradePanel() {
   const [amount, setAmount] = useState("25");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "good" | "bad" | "wait"; text: string } | null>(null);
   const [path, setPath] = useState<{ steps: Step[]; shown: number; title: string } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -90,7 +93,8 @@ export default function TradePanel() {
       const j = await r.json().catch(() => ({}));
       if (j.steps) play(j.steps, title);
       else setPath(null);
-      if (j.ok) setMsg({ tone: "good", text: `${side === "buy" ? "Bought" : "Sold"} ${usd(j.order.notional)} of ${j.order.symbol}: ${j.order.status}${j.order.avgPrice ? ` at ${usd(j.order.avgPrice)}` : ""}` });
+      if (j.decision === "needs-approval") setMsg({ tone: "wait", text: `Over $1,000: waiting for an approver's Face ID. Approve it below, or on the Approvals tab.` });
+      else if (j.ok) setMsg({ tone: "good", text: `${side === "buy" ? "Bought" : "Sold"} ${usd(j.order.notional)} of ${j.order.symbol}: ${j.order.status}${j.order.avgPrice ? ` at ${usd(j.order.avgPrice)}` : ""}` });
       else setMsg({ tone: "bad", text: j.decision === "blocked" ? `Blocked by the guard, rule "${j.rule}": ${j.reason}` : j.reason ?? `Failed (${r.status})` });
     } catch (e) {
       setMsg({ tone: "bad", text: String(e) });
@@ -114,7 +118,9 @@ export default function TradePanel() {
       else {
         const title = `Atlas: ${p.action} $${p.notional} of ${p.symbol}`;
         if (j.steps) play(j.steps, title);
-        run = j.ok
+        run = j.decision === "needs-approval"
+          ? { at: new Date().toISOString(), proposal: p, outcome: "Over $1,000: sent for Face ID approval.", tone: "idle" }
+          : j.ok
           ? { at: new Date().toISOString(), proposal: p, outcome: `Guard allowed it: ${j.order.status}${j.order.avgPrice ? ` at ${usd(j.order.avgPrice)}` : ""}.`, tone: "good" }
           : { at: new Date().toISOString(), proposal: p, outcome: j.decision === "blocked" ? `Guard blocked it (rule ${j.rule}).` : j.reason ?? "Failed.", tone: "bad" };
       }
@@ -153,6 +159,7 @@ export default function TradePanel() {
             <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Auto Agents Authority</h1>
             <span className="rounded-full bg-white/10 px-3 py-1 text-sm text-navy-ink">Paper money · Alpaca · BTC / ETH</span>
           </div>
+          <Nav />
           <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
             <Figure label="Starting balance" value={b ? usd(b.equity) : "…"} sub={b?.at ? `since ${new Date(b.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : "first seen"} />
             <Figure label="Balance now" value={acct?.ok ? usd(acct.equity) : "…"} sub="equity, live" />
@@ -168,7 +175,7 @@ export default function TradePanel() {
           {/* Trade form */}
           <section className="rounded-xl border border-rule bg-panel p-4">
             <h2 className="font-display text-xl font-extrabold">Place a paper order</h2>
-            <p className="mt-1 text-sm text-mute">Guard rules now: BTC or ETH only · $10 to $100 · can’t sell more than you hold.</p>
+            <p className="mt-1 text-sm text-mute">Guard rules: BTC or ETH only · $10 to $1,000 automatic · over $1,000 needs Face ID · $5,000 hard cap · can’t sell more than you hold.</p>
             <div className="mt-4 grid grid-cols-2 gap-3">
               <div className="col-span-2 text-sm font-semibold">Asset
                 <div className="mt-1 grid grid-cols-2 gap-2">
@@ -187,8 +194,8 @@ export default function TradePanel() {
                   className="mt-1 w-full rounded-lg border border-rule bg-page px-3 py-2 text-base" />
               </label>
               <div className="col-span-2 flex flex-wrap gap-2">
-                {[10, 25, 50, 150].map((v) => (
-                  <button key={v} type="button" onClick={() => setAmount(String(v))} className="min-h-11 rounded-lg border border-rule bg-page px-3 text-sm">${v}{v > 100 ? " (over cap)" : ""}</button>
+                {[25, 500, 1500, 6000].map((v) => (
+                  <button key={v} type="button" onClick={() => setAmount(String(v))} className="min-h-11 rounded-lg border border-rule bg-page px-3 text-sm">${v.toLocaleString()}{v > 5000 ? " (over cap)" : v > 1000 ? " (Face ID)" : ""}</button>
                 ))}
               </div>
             </div>
@@ -230,6 +237,7 @@ export default function TradePanel() {
         </aside>
 
         <div className="min-w-0 space-y-8">
+          <Approvals compact onResult={(steps, title) => { if (steps) play(steps as Step[], title); load(); }} />
           {/* The path of the last order */}
           <section aria-live="polite">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -237,7 +245,7 @@ export default function TradePanel() {
               <span className="text-sm text-mute">{path?.title ?? (log[0] ? `${log[0].side} $${log[0].notional} of ${log[0].symbol}, ${time(log[0].at)}` : "No orders yet")}</span>
             </div>
             <PathView steps={path ? path.steps.slice(0, path.shown) : log[0]?.steps ?? []} pending={busy || (path !== null && path.shown < path.steps.length)} />
-            {msg && <p role="status" className={`pop mt-3 font-semibold ${msg.tone === "good" ? "text-green" : "text-magenta"}`}>{msg.text}</p>}
+            {msg && <p role="status" className={`pop mt-3 font-semibold ${msg.tone === "good" ? "text-green" : msg.tone === "wait" ? "text-amber" : "text-magenta"}`}>{msg.text}</p>}
           </section>
 
           {/* Positions */}
@@ -306,7 +314,7 @@ function Figure({ label, value, sub, tone }: { label: string; value: string; sub
 }
 
 function Chip({ decision }: { decision: string }) {
-  const c = decision === "allowed" ? "bg-green text-white" : "bg-magenta text-white";
+  const c = decision === "allowed" ? "bg-green text-white" : decision === "pending-approval" ? "bg-amber text-white" : "bg-magenta text-white";
   return <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${c}`}>{decision}</span>;
 }
 
@@ -316,7 +324,7 @@ function Dots({ steps }: { steps?: Step[] }) {
     <span className="ml-auto flex gap-1" aria-hidden>
       {STATIONS.map((st) => {
         const s = steps?.find((x) => x.step === st.key);
-        return <span key={st.key} className={`h-2.5 w-2.5 rounded-full ${!s ? "bg-rule" : s.ok ? "bg-green" : "bg-magenta"}`} />;
+        return <span key={st.key} className={`h-2.5 w-2.5 rounded-full ${!s ? "bg-rule" : s.wait ? "bg-amber" : s.ok ? "bg-green" : "bg-magenta"}`} />;
       })}
     </span>
   );
@@ -324,26 +332,29 @@ function Dots({ steps }: { steps?: Step[] }) {
 
 /** The line into a station: green only when both ends passed, magenta into a stop, grey otherwise. */
 function lineColour(s?: Step, prev?: Step) {
+  if (s?.wait) return "bg-amber";
   if (s && !s.ok) return "bg-magenta";
   return s?.ok && prev?.ok ? "bg-green" : "bg-rule";
 }
 
 /** The order's route as five stations joined by a line; a station lights green (passed) or magenta (stopped). */
 function PathView({ steps, pending }: { steps: Step[]; pending: boolean }) {
-  const stoppedAt = steps.findIndex((s) => !s.ok && s.step !== "logged");
+  const stoppedAt = steps.findIndex((s) => !s.ok && !s.wait && s.step !== "logged");
+  const waitingAt = steps.findIndex((s) => s.wait);
   return (
-    <ol className="grid grid-cols-5 gap-1 sm:gap-3">
+    <ol className="grid grid-cols-6 gap-1 sm:gap-3">
       {STATIONS.map((st, i) => {
         const s = steps.find((x) => x.step === st.key);
         const skipped = !s && stoppedAt !== -1 && i > stoppedAt && st.key !== "logged";
-        const state = s ? (s.ok ? "ok" : "stop") : skipped ? "skip" : pending ? "wait" : "idle";
-        const ring = { ok: "border-green bg-green text-white", stop: "border-magenta bg-magenta text-white", skip: "border-rule bg-page text-mute line-through", wait: "border-navy bg-page text-navy animate-pulse", idle: "border-rule bg-page text-mute" }[state];
+        const later = !s && waitingAt !== -1;
+        const state = s ? (s.wait ? "hold" : s.ok ? "ok" : "stop") : skipped ? "skip" : later ? "idle" : pending ? "wait" : "idle";
+        const ring = { ok: "border-green bg-green text-white", stop: "border-magenta bg-magenta text-white", skip: "border-rule bg-page text-mute line-through", wait: "border-navy bg-page text-navy animate-pulse", hold: "border-amber bg-amber text-white animate-pulse", idle: "border-rule bg-page text-mute" }[state];
         return (
           <li key={st.key} className="relative min-w-0">
             {i > 0 && <span className={`absolute right-1/2 top-5 h-1 w-full ${lineColour(s, steps.find((x) => x.step === STATIONS[i - 1].key))}`} aria-hidden />}
-            <div className={`relative z-10 mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 font-bold ${ring} ${s ? "pop" : ""}`}>{state === "ok" ? "✓" : state === "stop" ? "✕" : i + 1}</div>
+            <div className={`relative z-10 mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 font-bold ${ring} ${s ? "pop" : ""}`}>{state === "ok" ? "✓" : state === "stop" ? "✕" : state === "hold" ? "…" : i + 1}</div>
             <div className="mt-2 text-center font-display text-sm font-bold sm:text-base">{st.label}</div>
-            <div className="mt-1 hidden text-center text-xs text-mute sm:block">{s ? s.note : state === "skip" ? "not reached" : ""}</div>
+            <div className="mt-1 hidden text-center text-xs text-mute sm:block">{s ? s.note : state === "skip" ? "not reached" : later ? "after approval" : ""}</div>
           </li>
         );
       })}

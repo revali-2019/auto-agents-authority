@@ -61,15 +61,25 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 | `side` | anything but buy/sell |
 | `amount` | non-numbers, NaN, Infinity |
 | `broker-minimum` | under $10 (Alpaca's floor) |
-| `max-order-size` | over $100 (trust score will set this per tier) |
+| `needs-approval` | over $1,000: not blocked, queued for Face ID (any 1 of 4 approvers) |
+| `hard-cap` | over $5,000, even with approval |
 | `no-short` | selling more than the position is worth |
+
+## Face ID approvals
+
+- Over $1,000 (up to $5,000): `executeOrder` queues it in MongoDB `approvals` (expires in 15 min) and returns 202 `needs-approval`.
+- Approvers: max 4, stored in MongoDB `approvers` (credential id, public key, counter). They join with a one-time invite link (`/approve?invite=...`, made with the PIN on the Approvals tab, valid 24 h) and register Face ID on their own phone. RP ID `ea-auto-agents.vercel.app` (env `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` for local dev).
+- Approve: `/api/approvals/:id/options` gives a challenge stored one-shot in `webauthn_flows` (5 min); Face ID; `/verify` checks signature + counter; atomic `pending -> approving` (no double execution); the order runs through the **guard again** with `approved: true` (holdings, cap, symbol still checked); Alpaca; ledger with `approvedBy`.
+- Deny needs no Face ID (it only adds caution). Atlas can propose a big order but can never approve one.
 
 ## Screen
 
-One page. **Desktop (≥1024 px):** navy band across the top; below it two columns: left (400 px, sticky) = order form + Atlas card; right = order path, positions, order log. **Phone:** one column in the same order. Installable as a desktop app (Chrome/Edge "Install app"; `src/app/manifest.ts`).
+Three tabs in the navy band: **Trading** (`/`), **Approvals** (`/approve`: pending requests with Approve with Face ID / Deny, the 4 approver seats, invite links), **Agent history** (`/agents`: every Atlas run from MongoDB `agent_runs`: action, reason, outcome, counts).
+
+Trading tab. **Desktop (≥1024 px):** navy band across the top; below it two columns: left (400 px, sticky) = order form + Atlas card; right = order path, positions, order log. **Phone:** one column in the same order. Installable as a desktop app (Chrome/Edge "Install app"; `src/app/manifest.ts`).
 
 1. **Navy band**: title, "Paper money" tag, four figures: **Starting balance** (with the time it was set), **Balance now**, **Change since start** ($ and %), **Cash** (with today's P&L).
-2. **What happened to the last order**: five stations in a row: Request → Guard → Alpaca → Fill → MongoDB. They light one by one (350 ms apart) after an order: green ✓ = passed, magenta ✕ = stopped, struck-through = not reached. Note under each station on wider screens.
+2. **What happened to the last order**: six stations: Request → Guard → Face ID → Alpaca → Fill → MongoDB. Face ID shows "not needed" up to $1,000, amber "..." while waiting. They light one by one (350 ms apart) after an order: green ✓ = passed, magenta ✕ = stopped, struck-through = not reached. Note under each station on wider screens.
 3. **Place a paper order** — asset toggle, amount with presets ($150 preset is there on purpose to show a block), PIN, Buy / Sell.
 3b. **Atlas, the trading agent** — "Ask Atlas to trade" and an "every 60 s" switch (runs only while the page is open). Shows Atlas's action, its reason in quotes, and what the guard did. Agent orders light the same five stations.
 3c. **Positions**.
