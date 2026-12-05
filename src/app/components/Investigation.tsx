@@ -171,7 +171,7 @@ function Plan({ run, steps }: { run: Run; steps: RecipeInfo["steps"] }) {
 const codeSpans = (s: string, k: string): ReactNode[] => s.split(/(`[^`\n]+`)/g).map((p, i) =>
   /^`[^`]+`$/.test(p) ? <code key={`${k}-${i}`} className="rounded bg-page px-1 font-mono text-[0.85em]">{p.slice(1, -1)}</code> : p);
 /** **bold** (it may run over a line break) and `code`. */
-const inline = (s: string): ReactNode[] => s.split(/(\*\*[\s\S]+?\*\*)/g).flatMap((p, i) =>
+const inline = (s: string): ReactNode[] => s.split(/(\*\*[\s\S]+?\*\*)/g).flatMap<ReactNode>((p, i) =>
   /^\*\*[\s\S]+\*\*$/.test(p) ? [<strong key={`b${i}`}>{codeSpans(p.slice(2, -2), `b${i}`)}</strong>] : codeSpans(p, `t${i}`));
 
 /** Just enough Markdown for what a model writes (Gemini's memos, a case note): paragraphs, "#" headings, "-" lists, **bold**, `code`.
