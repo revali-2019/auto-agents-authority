@@ -93,7 +93,19 @@ Atlas runs in a Coder workspace and places our trades. It holds no broker or dat
 
 **1. Open the workspace.** Go to https://coder.c1.workshop.cdr.dev, open **Workspaces**, then **IsItMe** (start it if it is stopped), then **Terminal** (or VS Code, then Terminal).
 
-**2. Start Atlas** (Node 18+, no packages needed):
+**2. Start Atlas with the script** (Node 18+, no packages needed):
+
+```bash
+git clone -b transactions https://github.com/revali-2019/auto-agents-authority
+cd auto-agents-authority
+./agents/atlas/atlas.sh setup     # asks for the trade PIN once (hidden), saves it to ~/.atlas.env
+./agents/atlas/atlas.sh start     # runs Atlas in the background
+./agents/atlas/atlas.sh logs      # watch it (Ctrl-C stops watching, Atlas keeps running)
+```
+
+Other commands: `status`, `stop`, `restart`, `update` (git pull, then restart), `run` (in the foreground).
+
+Or by hand:
 
 ```bash
 git clone -b transactions https://github.com/revali-2019/auto-agents-authority

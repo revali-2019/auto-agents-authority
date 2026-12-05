@@ -8,7 +8,7 @@ export const RELEASES: Release[] = [
     version: "0.8.1", date: "2026-12-05",
     title: "Version number, What's new, and Atlas's rules written down",
     summary: "The top bar shows the version and the code it was built from; this page says what each deploy changed.",
-    changes: ["Version tag in the top bar, linked here", "Release notes for every deploy so far", "AGENTS.md: Atlas's role, inputs, business logic, output, prompt and limits", "Atlas on Coder now uses the same rules as the in-app Atlas (keep ~$300 per coin, take small profits)"],
+    changes: ["Version tag in the top bar, linked here", "Release notes for every deploy so far", "AGENTS.md: Atlas's role, inputs, business logic, output, prompt and limits", "Atlas on Coder now uses the same rules as the in-app Atlas (keep ~$300 per coin, take small profits)", "agents/atlas/atlas.sh: setup / start / stop / status / logs / update for Coder"],
   },
   {
     version: "0.8.0", date: "2026-12-05",
