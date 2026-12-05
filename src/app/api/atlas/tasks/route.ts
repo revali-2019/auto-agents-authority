@@ -3,7 +3,7 @@ import { start } from "workflow/api";
 import { dbConfigured } from "@/lib/db";
 import { pinOk } from "@/lib/pin";
 import { AskSchema, createTask, listTasks, setTaskRun } from "@/lib/tasks";
-import { atlasTaskWorkflow } from "@/workflows/atlasTask";
+import { atlasTaskWorkflow, taskToken } from "@/workflows/atlasTask";
 
 // GET  /api/atlas/tasks          -> recent tasks for Atlas (on Coder) and what happened to each
 // POST /api/atlas/tasks {ask?}   -> (PIN) give Atlas a trade task; a Vercel Workflow run waits for its answer
@@ -20,7 +20,8 @@ export async function POST(req: Request) {
   const ask = AskSchema.safeParse(body?.ask ?? {});
   if (!ask.success) return Response.json({ ok: false, reason: "bad ask" }, { status: 400 });
   const t = await createTask(ask.data);
-  const run = await start(atlasTaskWorkflow, [t._id]);
+  // The pause (hook) exists from the moment the run is admitted, so even an instant answer is kept.
+  const run = await start(atlasTaskWorkflow, [t._id], { hook: { token: taskToken(t._id) } });
   await setTaskRun(t._id, run.runId);
   return Response.json({ ok: true, taskId: t._id, runId: run.runId }, { status: 201 });
 }

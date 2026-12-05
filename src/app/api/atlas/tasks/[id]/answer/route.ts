@@ -1,6 +1,7 @@
 import { resumeHook } from "workflow/api";
 import { pinOk } from "@/lib/pin";
 import { answerTask, ProposalSchema } from "@/lib/tasks";
+import { placeProposal } from "@/lib/taskSteps";
 import { taskToken } from "@/workflows/atlasTask";
 
 // POST /api/atlas/tasks/:id/answer (PIN) {action, symbol, notional, reason}
@@ -12,7 +13,12 @@ export async function POST(req: Request, ctx: RouteContext<"/api/atlas/tasks/[id
   if (!p.success) return Response.json({ ok: false, reason: "proposal must be {action, symbol, notional, reason}" }, { status: 400 });
   const t = await answerTask(id, p.data);
   if (!t) return Response.json({ ok: false, reason: "task not claimed, already answered, or unknown" }, { status: 409 });
-  try { await resumeHook(taskToken(id), { answered: true }); }
-  catch { return Response.json({ ok: false, reason: "the workflow run already ended (task expired)" }, { status: 410 }); }
-  return Response.json({ ok: true, taskId: id, runId: t.runId, note: "proposal received; the guard decides" }, { status: 202 });
+  try {
+    await resumeHook(taskToken(id), { answered: true });
+    return Response.json({ ok: true, taskId: id, runId: t.runId, note: "proposal received; the workflow run takes it through the guard" }, { status: 202 });
+  } catch {
+    // No run to resume: send the proposal through the same guard directly, so the task never hangs.
+    const result = await placeProposal(id);
+    return Response.json({ ok: true, taskId: id, runId: t.runId, note: "run not reachable; placed through the guard directly", result }, { status: 200 });
+  }
 }
