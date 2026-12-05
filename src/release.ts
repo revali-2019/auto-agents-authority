@@ -13,6 +13,7 @@ export const RELEASES: Release[] = [
       "Guard: approved vendor, bank on file, no duplicates, cash available, over $10,000 needs a person, over $50,000 never (approval can't override it)",
       "Run the agents, +30 days, Reset balances, Approve payment",
       "12 new unit tests",
+      "The three agents can run on Coder, each as its own process (agents/zhen/zhen.sh); saves are conflict-safe",
     ],
   },
   {

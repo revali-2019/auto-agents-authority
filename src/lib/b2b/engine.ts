@@ -160,11 +160,16 @@ function ctx(s: B2BState, now: Date): Ctx {
   return { s, now: at, log: (agent, doc, action, reason, extra) => s.events.push({ at, day: s.day, agent, doc: doc?.id, action, reason, ...extra }) };
 }
 
-/** One pass of all three agents: Sentinel first (caution), then Paymaster, then Collector. */
-export function runAgents(state: B2BState, now = new Date()): B2BState {
+export const AGENT_NAMES = ["Sentinel", "Paymaster", "Collector"] as const;
+export type B2BAgent = (typeof AGENT_NAMES)[number];
+
+/** One pass of the agents: Sentinel first (caution), then Paymaster, then Collector. Pass one name to run just that agent. */
+export function runAgents(state: B2BState, now = new Date(), only?: B2BAgent): B2BState {
   const s = structuredClone(state);
   const c = ctx(s, now);
-  sentinel(c); paymaster(c); collector(c);
+  if (!only || only === "Sentinel") sentinel(c);
+  if (!only || only === "Paymaster") paymaster(c);
+  if (!only || only === "Collector") collector(c);
   return s;
 }
 

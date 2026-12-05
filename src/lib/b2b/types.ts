@@ -29,6 +29,7 @@ export type Event = { at: string; day: number; agent: AgentName; doc?: string; a
 
 export type B2BState = {
   _id: "state";
+  rev?: number;          // bumped on every save (stops two agents overwriting each other)
   company: string;
   day: number;
   cash: number;
