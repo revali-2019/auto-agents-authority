@@ -52,6 +52,7 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 | `POST /api/orders` | guard → Alpaca → ledger; returns `decision`, `rule`/`order`, `steps` |
 | `POST /api/agent/run` | Atlas proposes one action; buy/sell goes through `executeOrder` (PIN) |
 | `POST /api/baseline` | reset starting balance to now (PIN) |
+| `GET /api/approvals/:id` | one approval + its workflow run status |
 
 ### Guard rules (today)
 
@@ -67,7 +68,7 @@ executeOrder() (src/lib/execute.ts) — the one path for every order
 
 ## Face ID approvals
 
-- Over $1,000 (up to $5,000): `executeOrder` queues it in MongoDB `approvals` (expires in 15 min) and returns 202 `needs-approval`.
+- Over $1,000 (up to $5,000): `executeOrder` queues it in MongoDB `approvals` (expires in 15 min) and returns 202 `needs-approval`. The route then starts a **Vercel Workflow run** (`src/workflows/approval.ts`, run id saved on the approval) that **pauses on a hook** until approve / deny / 15 min. On approve, the run's step (`src/lib/approvalSteps.ts`) places the order through the guard again. The step only acts if MongoDB says `approving` (only the Face ID verify route sets that), claims `execClaimed` once, and uses Alpaca `client_order_id = aaa-appr-<approvalId>`, so retries and forged hook resumes can't place a second order. If the run is missing, verify falls back to placing the order directly. `GET /api/approvals/:id` shows the approval and its run status (agents poll it).
 - Approvers: max 4, stored in MongoDB `approvers` (credential id, public key, counter). They join with a one-time invite link (`/approve?invite=...`, made with the PIN on the Approvals tab, valid 24 h) and register Face ID on their own phone; the invite also shows as a QR to scan. RP ID `ea-auto-agents.vercel.app` (env `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` for local dev).
 - Approve: `/api/approvals/:id/options` gives a challenge stored one-shot in `webauthn_flows` (5 min); Face ID; `/verify` checks signature + counter; atomic `pending -> approving` (no double execution); the order runs through the **guard again** with `approved: true` (holdings, cap, symbol still checked); Alpaca; ledger with `approvedBy`.
 - Deny needs no Face ID (it only adds caution). Atlas can propose a big order but can never approve one.

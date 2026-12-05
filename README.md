@@ -17,8 +17,9 @@ flowchart LR
   X["executeOrder()<br/>the one path for every order"] --> G{"Guard<br/>plain code, unit-tested"}
   G -->|allowed| B["Alpaca paper<br/>BTC/USD, ETH/USD"]
   G -->|"over $1,000"| Q["Approvals queue<br/>(MongoDB)"]
-  Q --> F["Approver's phone<br/>Face ID"]
-  F --> X
+  Q --> W["Vercel Workflow run<br/>pauses until Face ID,<br/>deny, or 15 min"]
+  F["Approver's phone<br/>Face ID"] -->|"verified, then resume"| W
+  W -->|"guard again"| B
   G -->|blocked| L
   B --> L[("MongoDB<br/>orders, agent_runs")]
   L --> UI["Order log + Agent history"]
@@ -51,18 +52,21 @@ sequenceDiagram
   participant Req as Person or Atlas
   participant App as executeOrder + guard
   participant DB as MongoDB
+  participant WF as Vercel Workflow run
   participant Ph as Approver's phone
   participant Alp as Alpaca paper
   Req->>App: order $2,500 BTC
   App->>DB: queue approval (expires 15 min)
-  App-->>Req: 202 needs approval
+  App->>WF: start workflow run (pauses on a hook)
+  App-->>Req: 202 needs approval + run id
   Ph->>App: open Approvals tab, tap Approve
   App->>Ph: one-time challenge
   Ph->>App: Face ID signature
   App->>App: check signature + counter, lock request (no double run)
-  App->>App: guard again (coin, cap, holdings)
-  App->>Alp: market order
-  App->>DB: ledger entry with approvedBy
+  App->>WF: resume the run
+  WF->>WF: guard again (coin, cap, holdings)
+  WF->>Alp: market order (one fixed id per approval)
+  WF->>DB: ledger entry with approvedBy
 ```
 
 Atlas can propose a big order but can never approve one. Deny needs no Face ID, because it only adds caution.

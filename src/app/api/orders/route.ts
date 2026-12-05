@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { alpacaConfigured } from "@/lib/alpaca";
 import { executeOrder } from "@/lib/execute";
+import { attachRun } from "@/lib/approvalRun";
 import { recent } from "@/lib/ledger";
 import { pinOk } from "@/lib/pin";
 import { safeError } from "@/lib/db";
@@ -20,6 +21,6 @@ export async function POST(req: Request) {
   if (!pinOk(req.headers.get("x-trade-pin"))) return Response.json({ ok: false, reason: "trade PIN missing or wrong" }, { status: 401 });
   if (!alpacaConfigured()) return Response.json({ ok: false, reason: "Alpaca keys are not set" }, { status: 503 });
   const body = await req.json().catch(() => ({}));
-  const r = await executeOrder({ symbol: body?.symbol, side: body?.side, notional: body?.notional, actor: "human" });
+  const r = await attachRun(await executeOrder({ symbol: body?.symbol, side: body?.side, notional: body?.notional, actor: "human" }));
   return Response.json(r.body, { status: r.httpStatus });
 }
